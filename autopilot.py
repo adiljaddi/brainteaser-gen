@@ -1,77 +1,69 @@
 import asyncio
 import json
+import math
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
+import wave
 from pathlib import Path
 import edge_tts
 from google import genai
+from playwright.sync_api import sync_playwright
 
-# Clé API lue depuis les GitHub Secrets (GEMINI_API_KEY)
 client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
 MODEL = "gemini-3.5-flash-lite"
 
 HISTORY_FILE = Path("history.json")
 README_FILE = Path("README.md")
+TEMPLATE_FILE = Path("template.html").resolve()
 OUTPUT_DIR = Path("output")
 OUTPUT_DIR.mkdir(exist_ok=True)
 
 SEGMENT_KEYS = ["hook", "enonce", "pause", "resolution", "outro"]
+FPS = 24
 
-SYSTEM_PROMPT = """Tu es un créateur de contenu scientifique expert en vidéos courtes TikTok/Reels/Shorts, en entretiens Quant/Tech, et en animation mathématique avec Python, SymPy et Manim Community Edition (`manim`).
+SYSTEM_PROMPT = """Tu es un créateur de contenu scientifique expert en vidéos courtes TikTok/Reels/Shorts et en entretiens Quant/Tech.
+Ton rôle est de créer un brain teaser inédit (probabilités, combinatoire, logique, algorithmique) en **français irréprochable avec TOUS les accents français**.
 
-Ton objectif est de transformer un brain teaser d'entretien Quant/Tech (probabilités, combinatoire, logique, algorithmique) en une vidéo verticale 9:16 (1080x1920) de **45 à 65 secondes**, dynamique, ultra-lisible sur téléphone, et fidèle à l'esthétique 3Blue1Brown.
+Structure attendue :
+1. `hook` (3-5s) : Accroche courte et choc (avec tension).
+2. `enonce` (10-16s) : Pose le problème simplement.
+3. `pause` (4-5s) : Invite à mettre pause (ex: "Mets pause et cherche par toi-même pendant quelques secondes.").
+4. `resolution` (22-30s) : Démarche d'un bon candidat en entretien (piège intuitif -> idée clé -> calcul/preuve).
+5. `outro` (4-6s) : Résultat final + punchline courte mémorable + question pour les commentaires.
 
-### 1. STRUCTURE OBLIGATOIRE EN 5 SEGMENTS (narration) :
-Tu dois fournir un objet `narration_segments` avec EXACTEMENT ces 5 clés :
-- `hook` (3-6s) : Accroche percutante posant l'enjeu.
-- `enonce` (10-18s) : Énoncé simple et clair du problème.
-- `pause` (4-7s) : Invite explicitement à mettre pause (ex: "Mets pause et cherche par toi-même pendant quelques secondes.").
-- `resolution` (20-30s) : Démarche d'entretien Quant/Tech (piège intuitif à éviter, simplification/symétrie, preuve logique claire).
-- `outro` (4-7s) : Résultat final + question ouverte pour les commentaires.
-
-Rédige ces textes en français naturel, sans aucun LaTeX brut, sans astérisques, sans emojis.
-
-### 2. SYNCHRONISATION MANIM (CRITIQUE) :
-Dans `manim_code`, un dictionnaire Python `DURATIONS` sera injecté **tout en haut du fichier** avant l'exécution, contenant la durée exacte en secondes (float) de chaque segment audio :
-`DURATIONS = {"hook": ..., "enonce": ..., "pause": ..., "resolution": ..., "outro": ...}`
-
-Dans `VideoScene.construct(self)`, structure ton animation en 5 blocs correspondant à ces 5 clés. À la fin de chaque bloc, utilise un `self.wait(...)` calculé ou adapté pour que la durée de chaque bloc corresponde **au plus près** à `DURATIONS[cle]` (et affiche un compte à rebours ou une barre de progression pendant la phase `pause`).
-
-### 3. RÈGLES TECHNIQUES STRICTES :
-1. **Oracle de vérification** : dans `verification_code`, écris un script Python autonome (SymPy et/ou simulation Monte-Carlo avec `random` >= 50 000 tirages) contenant un `assert` qui prouve la solution.
-2. **Format vertical 9:16** : configure en haut de `manim_code` :
-   config.frame_width = 9
-   config.frame_height = 16
-   config.pixel_width = 1080
-   config.pixel_height = 1920
-   config.background_color = "#0b0e14"
-3. **Zone de sécurité TikTok** : x dans [-3.6, 3.6], y dans [-5.8, 6.2].
-4. **Anti-débordement de texte** :
-   - Aucune ligne de `Text(...)` ne doit dépasser **28 caractères** (coupe avec `\\n`).
-   - Applique `.scale_to_fit_width(min(obj.width, 7.0))` si un texte risque d'être large.
-5. **Anti-crash LaTeX** :
-   - N'utilise JAMAIS d'accents français (`é, è, à, ç, ê`) à l'intérieur de `MathTex(...)` ou `Tex(...)`. Utilise `Text(...)` pour tout ce qui contient du français.
-6. **Anti-superposition visuelle** :
-   - Ne superpose JAMAIS deux formes colorées transparentes au même endroit.
-   - Utilise `VGroup(...).arrange(DOWN, buff=0.45)` ou `.arrange(RIGHT, buff=0.45)` et efface proprement avec `FadeOut(...)` entre les scènes.
-7. **Palette 3Blue1Brown** : `BLUE_C` (énoncé), `RED_C` (piège), `GREEN_C` (bonne méthode), `YELLOW` (pause / résultat final), `GREY_B` (repères).
-
-Réponds EXCLUSIVEMENT en JSON valide avec les clés exactes :
+Réponds EXCLUSIVEMENT en JSON valide avec ces clés exactes :
 {
-  "sujet": "Nom court du brain teaser",
+  "sujet": "Nom court du brain teaser (avec accents)",
   "mots_cles": "3 mots-clés séparés par des virgules",
-  "verification_code": "Code Python autonome avec assert",
+  "hook_title": "Accroche ultra courte à l'écran (max 7 mots)",
+  "enonce_court": "Énoncé synthétique (2-3 phrases max, avec accents)",
+  "trace_items": ["Élément 1", "Élément 2", "Élément 3", "Élément 4", "Résultat"],
+  "code_lines": [
+    "1. Approche naïve -> trop lent / piège",
+    "2. Invariant / astuce -> simplification",
+    "3. Vérification -> cas simple",
+    "4. Conclusion -> résultat exact"
+  ],
+  "etapes_resolution": [
+    {"type": "piege", "label": "Le piège intuitif", "texte": "1 phrase courte avec accents"},
+    {"type": "idee", "label": "Idée clé d'entretien", "texte": "1 phrase courte avec accents"},
+    {"type": "calcul", "label": "Calcul / Preuve", "texte": "1 phrase courte avec accents (utilise × et non x)"}
+  ],
+  "reponse_finale": "Ex: 1 / 2 ou 10 portes",
+  "punchline": "Phrase courte et mémorable (max 6 mots)",
+  "question_outro": "Ex: Tu l'avais trouvé avant la pause ?",
+  "verification_code": "Script Python autonome (SymPy et/ou Monte-Carlo >= 50 000 tirages) avec assert qui prouve la solution",
   "narration_segments": {
-    "hook": "...",
-    "enonce": "...",
-    "pause": "...",
-    "resolution": "...",
-    "outro": "..."
-  },
-  "manim_code": "Code Python complet définissant la classe VideoScene(Scene)"
+    "hook": "Texte oral sans LaTeX ni emojis",
+    "enonce": "Texte oral sans LaTeX ni emojis",
+    "pause": "Texte oral sans LaTeX ni emojis",
+    "resolution": "Texte oral sans LaTeX ni emojis",
+    "outro": "Texte oral sans LaTeX ni emojis"
+  }
 }
 """
 
@@ -85,28 +77,19 @@ def load_history() -> list[str]:
 
 
 def save_history(history: list[str]):
-    HISTORY_FILE.write_text(
-        json.dumps(history, indent=2, ensure_ascii=False), encoding="utf-8"
-    )
+    HISTORY_FILE.write_text(json.dumps(history, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
 def update_readme(history: list[str]):
     if not README_FILE.exists():
         return
     content = README_FILE.read_text(encoding="utf-8")
-    start_tag = "<!-- VIDEOS_START -->"
-    end_tag = "<!-- VIDEOS_END -->"
+    start_tag, end_tag = "<!-- VIDEOS_START -->", "<!-- VIDEOS_END -->"
     if start_tag not in content or end_tag not in content:
         return
-
-    lines = (
-        "\n".join(f"- {sujet}" for sujet in reversed(history))
-        or "*Aucune vidéo générée pour l'instant.*"
-    )
-    before = content.split(start_tag)[0]
-    after = content.split(end_tag)[1]
+    lines = "\n".join(f"- {s}" for s in reversed(history)) or "*Aucune vidéo générée pour l'instant.*"
     README_FILE.write_text(
-        f"{before}{start_tag}\n{lines}\n{end_tag}{after}",
+        f"{content.split(start_tag)[0]}{start_tag}\n{lines}\n{end_tag}{content.split(end_tag)[1]}",
         encoding="utf-8",
     )
 
@@ -123,10 +106,7 @@ def call_gemini(prompt: str) -> dict:
     response = client.models.generate_content(
         model=MODEL,
         contents=prompt,
-        config={
-            "system_instruction": SYSTEM_PROMPT,
-            "response_mime_type": "application/json",
-        },
+        config={"system_instruction": SYSTEM_PROMPT, "response_mime_type": "application/json"},
     )
     return parse_json_response(response.text)
 
@@ -136,23 +116,14 @@ def run_cmd(cmd: list[str], timeout: int = 120) -> tuple[bool, str]:
         res = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
         return res.returncode == 0, f"{res.stderr}\n{res.stdout}"
     except subprocess.TimeoutExpired:
-        return False, f"TIMEOUT dépassé ({timeout}s) pour la commande : {' '.join(cmd)}"
+        return False, f"TIMEOUT ({timeout}s)"
 
 
 def get_duration(file_path: str) -> float:
-    ok, out = run_cmd(
-        [
-            "ffprobe",
-            "-v",
-            "error",
-            "-show_entries",
-            "format=duration",
-            "-of",
-            "default=noprint_wrappers=1:nokey=1",
-            file_path,
-        ],
-        timeout=30,
-    )
+    ok, out = run_cmd([
+        "ffprobe", "-v", "error", "-show_entries", "format=duration",
+        "-of", "default=noprint_wrappers=1:nokey=1", file_path,
+    ], timeout=30)
     if ok:
         try:
             return float(out.strip().splitlines()[-1])
@@ -161,23 +132,58 @@ def get_duration(file_path: str) -> float:
     return 0.0
 
 
+def generate_sfx_track(durations: dict[str, float], out_wav: Path):
+    """Génère une piste SFX légère : 3 bips pendant la pause + 1 ding au résultat final."""
+    sr = 44100
+    total_dur = sum(durations.values())
+    n_samples = int(total_dur * sr)
+    buf = [0.0] * n_samples
+
+    def add_tone(start_s: float, dur_s: float, freq: float, vol: float = 0.16):
+        start_i = int(start_s * sr)
+        count = int(dur_s * sr)
+        for i in range(count):
+            idx = start_i + i
+            if 0 <= idx < n_samples:
+                env = math.exp(-5.0 * i / max(1, count))
+                buf[idx] += vol * env * math.sin(2.0 * math.pi * freq * (i / sr))
+
+    pause_start = durations.get("hook", 0.0) + durations.get("enonce", 0.0)
+    pause_dur = durations.get("pause", 0.0)
+    for k in range(3):
+        add_tone(pause_start + (k / 3.0) * pause_dur, 0.14, 680.0, vol=0.12)
+
+    outro_start = pause_start + pause_dur + durations.get("resolution", 0.0)
+    add_tone(outro_start, 0.55, 880.0, vol=0.18)
+    add_tone(outro_start + 0.08, 0.55, 1320.0, vol=0.14)
+
+    with wave.open(str(out_wav), "w") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sr)
+        frames = bytearray()
+        for s in buf:
+            clamped = max(-1.0, min(1.0, s))
+            frames.extend(struct.pack("<h", int(clamped * 32767)))
+        wf.writeframes(bytes(frames))
+
+
 async def build_voice_segment(text: str, out_path: Path, retries: int = 3):
     for attempt in range(1, retries + 1):
         try:
-            communicate = edge_tts.Communicate(text, "fr-FR-HenriNeural", rate="+6%")
+            communicate = edge_tts.Communicate(text, "fr-FR-HenriNeural", rate="+8%")
             await communicate.save(str(out_path))
             if out_path.exists() and out_path.stat().st_size > 100:
                 return
         except Exception as e:
-            print(f"[WARN edge-tts] Tentative {attempt}/{retries} échouée : {e}")
+            print(f"[WARN edge-tts] {attempt}/{retries}: {e}")
             await asyncio.sleep(1.5)
-    raise RuntimeError(f"Échec définitif de edge-tts pour : {out_path}")
+    raise RuntimeError(f"Échec edge-tts pour {out_path}")
 
 
 def build_all_voices(segments: dict[str, str]) -> tuple[Path, dict[str, float]]:
     durations: dict[str, float] = {}
     seg_files: list[Path] = []
-
     for key in SEGMENT_KEYS:
         text = segments.get(key, "").strip()
         if not text:
@@ -189,29 +195,55 @@ def build_all_voices(segments: dict[str, str]) -> tuple[Path, dict[str, float]]:
         seg_files.append(seg_path)
 
     concat_list = OUTPUT_DIR / "concat_list.txt"
-    concat_list.write_text(
-        "\n".join(f"file '{p.name}'" for p in seg_files), encoding="utf-8"
-    )
-    merged_audio = OUTPUT_DIR / "voiceover.mp3"
-    ok, log = run_cmd(
-        [
-            "ffmpeg",
-            "-y",
-            "-f",
-            "concat",
-            "-safe",
-            "0",
-            "-i",
-            str(concat_list),
-            "-c",
-            "copy",
-            str(merged_audio),
-        ],
-        timeout=60,
-    )
+    concat_list.write_text("\n".join(f"file '{p.name}'" for p in seg_files), encoding="utf-8")
+    merged = OUTPUT_DIR / "voiceover.mp3"
+    ok, log = run_cmd([
+        "ffmpeg", "-y", "-f", "concat", "-safe", "0",
+        "-i", str(concat_list), "-c", "copy", str(merged),
+    ], timeout=60)
     if not ok:
-        raise RuntimeError(f"Concaténation audio échouée :\n{log}")
-    return merged_audio, durations
+        raise RuntimeError(f"Concat audio échouée:\n{log}")
+    return merged, durations
+
+
+def render_html_video(data: dict, durations: dict[str, float], audio_file: Path, out_video: Path):
+    frames_dir = OUTPUT_DIR / "frames"
+    if frames_dir.exists():
+        shutil.rmtree(frames_dir)
+    frames_dir.mkdir(parents=True)
+
+    sfx_file = OUTPUT_DIR / "sfx.wav"
+    generate_sfx_track(durations, sfx_file)
+
+    total_dur = sum(durations.values())
+    total_frames = int(total_dur * FPS) + 1
+    print(f"Rendu Playwright : {total_frames} frames ({total_dur:.1f}s à {FPS} fps)...")
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        page = browser.new_page(viewport={"width": 1080, "height": 1920})
+        page.goto(f"file://{TEMPLATE_FILE}")
+        page.evaluate("([d, dur]) => window.initVideo(d, dur)", [data, durations])
+        for i in range(total_frames):
+            page.evaluate("(t) => window.setTime(t)", i / FPS)
+            page.screenshot(path=str(frames_dir / f"frame_{i:05d}.png"))
+        browser.close()
+
+    ok, log = run_cmd([
+        "ffmpeg", "-y",
+        "-framerate", str(FPS),
+        "-i", str(frames_dir / "frame_%05d.png"),
+        "-i", str(audio_file),
+        "-i", str(sfx_file),
+        "-filter_complex", "[1:a][2:a]amix=inputs=2:duration=first:dropout_transition=0[aout]",
+        "-map", "0:v", "-map", "[aout]",
+        "-c:v", "libx264", "-pix_fmt", "yuv420p",
+        "-c:a", "aac",
+        "-shortest",
+        str(out_video),
+    ], timeout=180)
+    if not ok:
+        raise RuntimeError(f"FFmpeg échoué:\n{log}")
 
 
 def main():
@@ -226,8 +258,6 @@ def main():
 
     for attempt in range(1, 4):
         print(f"--- Tentative {attempt}/3 : {data.get('sujet', 'Inconnu')} ---")
-
-        # 1. Vérification mathématique / Monte-Carlo (avec timeout 60s)
         verify_file = OUTPUT_DIR / "verify.py"
         verify_file.write_text(data["verification_code"], encoding="utf-8")
         ok, log = run_cmd([sys.executable, str(verify_file)], timeout=60)
@@ -240,71 +270,12 @@ def main():
             continue
         print("[OK] Vérification mathématique réussie.")
 
-        # 2. Génération des 5 segments audio + mesure exacte des durées
         audio_file, durations = build_all_voices(data["narration_segments"])
-        print(f"[OK] Voix off générée. Durées par segment : {durations}")
-
-        # 3. Nettoyage du cache Manim + injection du dictionnaire DURATIONS
-        media_dir = Path("media/videos")
-        if media_dir.exists():
-            shutil.rmtree(media_dir)
-
-        scene_file = OUTPUT_DIR / "scene.py"
-        injected_code = f"DURATIONS = {json.dumps(durations)}\n\n" + data["manim_code"]
-        scene_file.write_text(injected_code, encoding="utf-8")
-
-        # 4. Compilation Manim (avec timeout 300s)
-        ok, log = run_cmd(
-            ["manim", "-qh", "--fps", "30", "-o", "raw_video.mp4", str(scene_file), "VideoScene"],
-            timeout=300,
-        )
-        if not ok:
-            print(f"[ERREUR Manim]\n{log}")
-            if attempt < 3:
-                data = call_gemini(
-                    f"Corrige uniquement manim_code dans le JSON suivant. Manim a échoué avec :\n{log}\n\nJSON actuel :\n{json.dumps(data, ensure_ascii=False)}"
-                )
-            continue
-        print("[OK] Rendu Manim réussi.")
-
-        # 5. Recherche de la vidéo générée
-        video_matches = list(media_dir.rglob("raw_video.mp4"))
-        if not video_matches:
-            raise FileNotFoundError("Impossible de trouver raw_video.mp4 dans media/videos.")
-        raw_video = str(video_matches[0])
-
-        # 6. Assemblage final FFmpeg (sans jamais couper la voix off)
-        video_dur = get_duration(raw_video)
-        audio_dur = get_duration(str(audio_file))
-        print(f"Durées totales -> Vidéo: {video_dur:.1f}s | Audio: {audio_dur:.1f}s")
+        print(f"[OK] Voix off générée. Durées : {durations}")
 
         final_video = OUTPUT_DIR / "final_short.mp4"
-        if audio_dur > video_dur:
-            pad_sec = audio_dur - video_dur + 0.5
-            ffmpeg_cmd = [
-                "ffmpeg", "-y",
-                "-i", raw_video,
-                "-i", str(audio_file),
-                "-vf", f"tpad=stop_mode=clone:stop_duration={pad_sec:.2f}",
-                "-c:v", "libx264", "-pix_fmt", "yuv420p",
-                "-c:a", "aac",
-                str(final_video),
-            ]
-        else:
-            ffmpeg_cmd = [
-                "ffmpeg", "-y",
-                "-i", raw_video,
-                "-i", str(audio_file),
-                "-c:v", "copy",
-                "-c:a", "aac",
-                str(final_video),
-            ]
+        render_html_video(data, durations, audio_file, final_video)
 
-        ok, log = run_cmd(ffmpeg_cmd, timeout=180)
-        if not ok:
-            raise RuntimeError(f"FFmpeg a échoué :\n{log}")
-
-        # 7. Mise à jour de l'historique et du README
         label = data["sujet"]
         if data.get("mots_cles"):
             label = f"{label} — {data['mots_cles']}"
@@ -314,7 +285,7 @@ def main():
         print(f"SUCCÈS : {final_video} généré pour '{label}'")
         return
 
-    raise RuntimeError("Échec après 3 tentatives d'auto-correction.")
+    raise RuntimeError("Échec après 3 tentatives.")
 
 
 if __name__ == "__main__":
