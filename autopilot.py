@@ -1,6 +1,8 @@
 import asyncio
 import json
 import os
+import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -16,47 +18,59 @@ README_FILE = Path("README.md")
 OUTPUT_DIR = Path("output")
 OUTPUT_DIR.mkdir(exist_ok=True)
 
+SEGMENT_KEYS = ["hook", "enonce", "pause", "resolution", "outro"]
+
 SYSTEM_PROMPT = """Tu es un créateur de contenu scientifique expert en vidéos courtes TikTok/Reels/Shorts, en entretiens Quant/Tech, et en animation mathématique avec Python, SymPy et Manim Community Edition (`manim`).
 
 Ton objectif est de transformer un brain teaser d'entretien Quant/Tech (probabilités, combinatoire, logique, algorithmique) en une vidéo verticale 9:16 (1080x1920) de **45 à 65 secondes**, dynamique, ultra-lisible sur téléphone, et fidèle à l'esthétique 3Blue1Brown.
 
-### STRUCTURE OBLIGATOIRE DE LA VIDÉO (narration ET animation) :
-1. **Hook (0-5s)** : Une phrase d'accroche percutante qui pose l'enjeu (ex: "Cette question d'entretien Quant piège 90% des candidats.").
-2. **Énoncé clair (5-18s)** : Pose le problème simplement avec un visuel épuré.
-3. **Pause interactive (18-24s)** : Obligatoire ! La voix off dit explicitement quelque chose comme : "Mets pause et cherche par toi-même pendant quelques secondes." à l'écran, affiche un texte clair "Mets pause !" avec une petite barre de progression ou un compte à rebours visuel de 3 secondes (`self.wait` inclus).
-4. **Démarche d'entretien (24-50s)** : Ne donne PAS juste la formule finale ! Explique **comment un bon candidat raisonne en entretien** :
-   - Quel est le piège intuitif à éviter ?
-   - Comment simplifier le problème (ex: petit cas n=2, symétrie, événement complémentaire, invariant) ?
-   - Étape de calcul/logique visuelle claire.
-5. **Résultat final & Outro (50-60s)** : Réponse finale bien mise en valeur en `YELLOW` + une question courte pour engager les commentaires ("Tu l'avais trouvé avant la pause ?").
+### 1. STRUCTURE OBLIGATOIRE EN 5 SEGMENTS (narration) :
+Tu dois fournir un objet `narration_segments` avec EXACTEMENT ces 5 clés :
+- `hook` (3-6s) : Accroche percutante posant l'enjeu.
+- `enonce` (10-18s) : Énoncé simple et clair du problème.
+- `pause` (4-7s) : Invite explicitement à mettre pause (ex: "Mets pause et cherche par toi-même pendant quelques secondes.").
+- `resolution` (20-30s) : Démarche d'entretien Quant/Tech (piège intuitif à éviter, simplification/symétrie, preuve logique claire).
+- `outro` (4-7s) : Résultat final + question ouverte pour les commentaires.
 
-### RÈGLES TECHNIQUES STRICTES :
-1. **Oracle de vérification** : dans `verification_code`, écris un script Python autonome (SymPy et/ou simulation Monte-Carlo avec `random` d'au moins 50 000 tirages) contenant un `assert` qui prouve la solution.
-2. **Format vertical 9:16** : configure toujours en haut de `manim_code` :
+Rédige ces textes en français naturel, sans aucun LaTeX brut, sans astérisques, sans emojis.
+
+### 2. SYNCHRONISATION MANIM (CRITIQUE) :
+Dans `manim_code`, un dictionnaire Python `DURATIONS` sera injecté **tout en haut du fichier** avant l'exécution, contenant la durée exacte en secondes (float) de chaque segment audio :
+`DURATIONS = {"hook": ..., "enonce": ..., "pause": ..., "resolution": ..., "outro": ...}`
+
+Dans `VideoScene.construct(self)`, structure ton animation en 5 blocs correspondant à ces 5 clés. À la fin de chaque bloc, utilise un `self.wait(...)` calculé ou adapté pour que la durée de chaque bloc corresponde **au plus près** à `DURATIONS[cle]` (et affiche un compte à rebours ou une barre de progression pendant la phase `pause`).
+
+### 3. RÈGLES TECHNIQUES STRICTES :
+1. **Oracle de vérification** : dans `verification_code`, écris un script Python autonome (SymPy et/ou simulation Monte-Carlo avec `random` >= 50 000 tirages) contenant un `assert` qui prouve la solution.
+2. **Format vertical 9:16** : configure en haut de `manim_code` :
    config.frame_width = 9
    config.frame_height = 16
    config.pixel_width = 1080
    config.pixel_height = 1920
    config.background_color = "#0b0e14"
-3. **Zone de sécurité TikTok** : x dans [-3.6, 3.6], y dans [-5.8, 6.2] (évite le bas de l'écran où se trouvent la description et les boutons TikTok).
-4. **Anti-débordement de texte (CRITIQUE)** :
-   - Aucune ligne de `Text(...)` ne doit dépasser **28 caractères**. Coupe toujours les phrases avec `\\n`.
-   - Pour chaque titre ou bloc de texte, vérifie la largeur : si besoin ajoute `.scale_to_fit_width(min(obj.width, 7.0))`.
-5. **Anti-superposition visuelle (CRITIQUE)** :
-   - Ne superpose JAMAIS deux formes colorées transparentes (`Arc`, `Sector`, `Polygon`, `Rectangle`) au même endroit.
-   - Utilise systématiquement `VGroup(...).arrange(DOWN, buff=0.45)` ou `.arrange(RIGHT, buff=0.45)` pour espacer proprement les éléments.
-6. **Synchronisation et rythme** :
-   - La vidéo Manim DOIT durer **entre 45 et 65 secondes** au total. Utilise des `self.wait(2)` à `self.wait(4)` entre les étapes pour laisser le temps de lire et de suivre la voix off.
-   - Efface proprement les anciens éléments avec `FadeOut(...)` avant d'afficher la scène suivante.
-7. **Palette 3Blue1Brown** : `BLUE_C` (énoncé/structure), `RED_C` (piège intuitif), `GREEN_C` (raisonnement valide), `YELLOW` (résultat final et pause), `GREY_B` (repères secondaires).
-8. **Narration orale naturelle** : dans `narration`, écris tout le texte lu par la voix off en français naturel, sans aucun LaTeX brut, ni astérisques, ni emojis. Phrases courtes et rythmées.
+3. **Zone de sécurité TikTok** : x dans [-3.6, 3.6], y dans [-5.8, 6.2].
+4. **Anti-débordement de texte** :
+   - Aucune ligne de `Text(...)` ne doit dépasser **28 caractères** (coupe avec `\\n`).
+   - Applique `.scale_to_fit_width(min(obj.width, 7.0))` si un texte risque d'être large.
+5. **Anti-crash LaTeX** :
+   - N'utilise JAMAIS d'accents français (`é, è, à, ç, ê`) à l'intérieur de `MathTex(...)` ou `Tex(...)`. Utilise `Text(...)` pour tout ce qui contient du français.
+6. **Anti-superposition visuelle** :
+   - Ne superpose JAMAIS deux formes colorées transparentes au même endroit.
+   - Utilise `VGroup(...).arrange(DOWN, buff=0.45)` ou `.arrange(RIGHT, buff=0.45)` et efface proprement avec `FadeOut(...)` entre les scènes.
+7. **Palette 3Blue1Brown** : `BLUE_C` (énoncé), `RED_C` (piège), `GREEN_C` (bonne méthode), `YELLOW` (pause / résultat final), `GREY_B` (repères).
 
 Réponds EXCLUSIVEMENT en JSON valide avec les clés exactes :
 {
   "sujet": "Nom court du brain teaser",
   "mots_cles": "3 mots-clés séparés par des virgules",
   "verification_code": "Code Python autonome avec assert",
-  "narration": "Texte complet lu par la voix off, sans LaTeX",
+  "narration_segments": {
+    "hook": "...",
+    "enonce": "...",
+    "pause": "...",
+    "resolution": "...",
+    "outro": "..."
+  },
   "manim_code": "Code Python complet définissant la classe VideoScene(Scene)"
 }
 """
@@ -85,13 +99,24 @@ def update_readme(history: list[str]):
     if start_tag not in content or end_tag not in content:
         return
 
-    lines = "\n".join(f"- {sujet}" for sujet in reversed(history)) or "*Aucune vidéo générée pour l'instant.*"
+    lines = (
+        "\n".join(f"- {sujet}" for sujet in reversed(history))
+        or "*Aucune vidéo générée pour l'instant.*"
+    )
     before = content.split(start_tag)[0]
     after = content.split(end_tag)[1]
     README_FILE.write_text(
         f"{before}{start_tag}\n{lines}\n{end_tag}{after}",
         encoding="utf-8",
     )
+
+
+def parse_json_response(raw_text: str) -> dict:
+    cleaned = raw_text.strip()
+    if cleaned.startswith("```"):
+        cleaned = re.sub(r"^```(?:json)?\s*", "", cleaned)
+        cleaned = re.sub(r"\s*```$", "", cleaned)
+    return json.loads(cleaned)
 
 
 def call_gemini(prompt: str) -> dict:
@@ -103,21 +128,31 @@ def call_gemini(prompt: str) -> dict:
             "response_mime_type": "application/json",
         },
     )
-    return json.loads(response.text)
+    return parse_json_response(response.text)
 
 
-def run_cmd(cmd: list[str]) -> tuple[bool, str]:
-    res = subprocess.run(cmd, capture_output=True, text=True)
-    return res.returncode == 0, f"{res.stderr}\n{res.stdout}"
+def run_cmd(cmd: list[str], timeout: int = 120) -> tuple[bool, str]:
+    try:
+        res = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        return res.returncode == 0, f"{res.stderr}\n{res.stdout}"
+    except subprocess.TimeoutExpired:
+        return False, f"TIMEOUT dépassé ({timeout}s) pour la commande : {' '.join(cmd)}"
 
 
 def get_duration(file_path: str) -> float:
-    ok, out = run_cmd([
-        "ffprobe", "-v", "error",
-        "-show_entries", "format=duration",
-        "-of", "default=noprint_wrappers=1:nokey=1",
-        file_path,
-    ])
+    ok, out = run_cmd(
+        [
+            "ffprobe",
+            "-v",
+            "error",
+            "-show_entries",
+            "format=duration",
+            "-of",
+            "default=noprint_wrappers=1:nokey=1",
+            file_path,
+        ],
+        timeout=30,
+    )
     if ok:
         try:
             return float(out.strip().splitlines()[-1])
@@ -126,9 +161,57 @@ def get_duration(file_path: str) -> float:
     return 0.0
 
 
-async def build_voice(text: str, out_path: Path):
-    communicate = edge_tts.Communicate(text, "fr-FR-HenriNeural", rate="+6%")
-    await communicate.save(str(out_path))
+async def build_voice_segment(text: str, out_path: Path, retries: int = 3):
+    for attempt in range(1, retries + 1):
+        try:
+            communicate = edge_tts.Communicate(text, "fr-FR-HenriNeural", rate="+6%")
+            await communicate.save(str(out_path))
+            if out_path.exists() and out_path.stat().st_size > 100:
+                return
+        except Exception as e:
+            print(f"[WARN edge-tts] Tentative {attempt}/{retries} échouée : {e}")
+            await asyncio.sleep(1.5)
+    raise RuntimeError(f"Échec définitif de edge-tts pour : {out_path}")
+
+
+def build_all_voices(segments: dict[str, str]) -> tuple[Path, dict[str, float]]:
+    durations: dict[str, float] = {}
+    seg_files: list[Path] = []
+
+    for key in SEGMENT_KEYS:
+        text = segments.get(key, "").strip()
+        if not text:
+            durations[key] = 0.0
+            continue
+        seg_path = OUTPUT_DIR / f"seg_{key}.mp3"
+        asyncio.run(build_voice_segment(text, seg_path))
+        durations[key] = round(get_duration(str(seg_path)), 2)
+        seg_files.append(seg_path)
+
+    concat_list = OUTPUT_DIR / "concat_list.txt"
+    concat_list.write_text(
+        "\n".join(f"file '{p.name}'" for p in seg_files), encoding="utf-8"
+    )
+    merged_audio = OUTPUT_DIR / "voiceover.mp3"
+    ok, log = run_cmd(
+        [
+            "ffmpeg",
+            "-y",
+            "-f",
+            "concat",
+            "-safe",
+            "0",
+            "-i",
+            str(concat_list),
+            "-c",
+            "copy",
+            str(merged_audio),
+        ],
+        timeout=60,
+    )
+    if not ok:
+        raise RuntimeError(f"Concaténation audio échouée :\n{log}")
+    return merged_audio, durations
 
 
 def main():
@@ -144,10 +227,10 @@ def main():
     for attempt in range(1, 4):
         print(f"--- Tentative {attempt}/3 : {data.get('sujet', 'Inconnu')} ---")
 
-        # 1. Vérification mathématique / Monte-Carlo
+        # 1. Vérification mathématique / Monte-Carlo (avec timeout 60s)
         verify_file = OUTPUT_DIR / "verify.py"
         verify_file.write_text(data["verification_code"], encoding="utf-8")
-        ok, log = run_cmd([sys.executable, str(verify_file)])
+        ok, log = run_cmd([sys.executable, str(verify_file)], timeout=60)
         if not ok:
             print(f"[ERREUR verify.py]\n{log}")
             if attempt < 3:
@@ -157,11 +240,23 @@ def main():
             continue
         print("[OK] Vérification mathématique réussie.")
 
-        # 2. Compilation Manim
+        # 2. Génération des 5 segments audio + mesure exacte des durées
+        audio_file, durations = build_all_voices(data["narration_segments"])
+        print(f"[OK] Voix off générée. Durées par segment : {durations}")
+
+        # 3. Nettoyage du cache Manim + injection du dictionnaire DURATIONS
+        media_dir = Path("media/videos")
+        if media_dir.exists():
+            shutil.rmtree(media_dir)
+
         scene_file = OUTPUT_DIR / "scene.py"
-        scene_file.write_text(data["manim_code"], encoding="utf-8")
+        injected_code = f"DURATIONS = {json.dumps(durations)}\n\n" + data["manim_code"]
+        scene_file.write_text(injected_code, encoding="utf-8")
+
+        # 4. Compilation Manim (avec timeout 300s)
         ok, log = run_cmd(
-            ["manim", "-qh", "--fps", "30", "-o", "raw_video.mp4", str(scene_file), "VideoScene"]
+            ["manim", "-qh", "--fps", "30", "-o", "raw_video.mp4", str(scene_file), "VideoScene"],
+            timeout=300,
         )
         if not ok:
             print(f"[ERREUR Manim]\n{log}")
@@ -172,25 +267,20 @@ def main():
             continue
         print("[OK] Rendu Manim réussi.")
 
-        # 3. Génération de la voix off
-        audio_file = OUTPUT_DIR / "voiceover.mp3"
-        asyncio.run(build_voice(data["narration"], audio_file))
-        print("[OK] Voix off générée.")
-
-        # 4. Recherche dynamique de la vidéo générée par Manim
-        video_matches = list(Path("media/videos").rglob("raw_video.mp4"))
+        # 5. Recherche de la vidéo générée
+        video_matches = list(media_dir.rglob("raw_video.mp4"))
         if not video_matches:
             raise FileNotFoundError("Impossible de trouver raw_video.mp4 dans media/videos.")
         raw_video = str(video_matches[0])
 
-        # 5. Ajustement de la durée pour ne JAMAIS couper la voix off
+        # 6. Assemblage final FFmpeg (sans jamais couper la voix off)
         video_dur = get_duration(raw_video)
         audio_dur = get_duration(str(audio_file))
-        print(f"Durées -> Vidéo: {video_dur:.1f}s | Audio: {audio_dur:.1f}s")
+        print(f"Durées totales -> Vidéo: {video_dur:.1f}s | Audio: {audio_dur:.1f}s")
 
         final_video = OUTPUT_DIR / "final_short.mp4"
         if audio_dur > video_dur:
-            pad_sec = audio_dur - video_dur + 1.0
+            pad_sec = audio_dur - video_dur + 0.5
             ffmpeg_cmd = [
                 "ffmpeg", "-y",
                 "-i", raw_video,
@@ -210,11 +300,11 @@ def main():
                 str(final_video),
             ]
 
-        ok, log = run_cmd(ffmpeg_cmd)
+        ok, log = run_cmd(ffmpeg_cmd, timeout=180)
         if not ok:
             raise RuntimeError(f"FFmpeg a échoué :\n{log}")
 
-        # 6. Mise à jour de l'historique et du README
+        # 7. Mise à jour de l'historique et du README
         label = data["sujet"]
         if data.get("mots_cles"):
             label = f"{label} — {data['mots_cles']}"
