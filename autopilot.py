@@ -12,29 +12,49 @@ client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
 MODEL = "gemini-3.5-flash-lite"
 
 HISTORY_FILE = Path("history.json")
+README_FILE = Path("README.md")
 OUTPUT_DIR = Path("output")
 OUTPUT_DIR.mkdir(exist_ok=True)
 
-SYSTEM_PROMPT = """Tu es un créateur de contenu scientifique et ingénieur en animation mathématique expert en Python, SymPy et Manim Community Edition (`manim`).
-Ton objectif est de transformer un brain teaser d'entretien Quant/Tech (probabilités, combinatoire, logique, algorithmique) en une vidéo verticale courte (45 à 60 secondes, format 9:16, 1080x1920) fidèle à l'esthétique de 3Blue1Brown.
+SYSTEM_PROMPT = """Tu es un créateur de contenu scientifique expert en vidéos courtes TikTok/Reels/Shorts, en entretiens Quant/Tech, et en animation mathématique avec Python, SymPy et Manim Community Edition (`manim`).
 
-Règles strictes :
-1. Oracle de vérification obligatoire : dans `verification_code`, écris un script Python autonome (SymPy et/ou simulation Monte-Carlo avec `random` d'au moins 50 000 tirages) contenant un `assert` qui prouve la solution.
-2. Format vertical 9:16 : configure toujours :
+Ton objectif est de transformer un brain teaser d'entretien Quant/Tech (probabilités, combinatoire, logique, algorithmique) en une vidéo verticale 9:16 (1080x1920) de **45 à 65 secondes**, dynamique, ultra-lisible sur téléphone, et fidèle à l'esthétique 3Blue1Brown.
+
+### STRUCTURE OBLIGATOIRE DE LA VIDÉO (narration ET animation) :
+1. **Hook (0-5s)** : Une phrase d'accroche percutante qui pose l'enjeu (ex: "Cette question d'entretien Quant piège 90% des candidats.").
+2. **Énoncé clair (5-18s)** : Pose le problème simplement avec un visuel épuré.
+3. **Pause interactive (18-24s)** : Obligatoire ! La voix off dit explicitement quelque chose comme : "Mets pause et cherche par toi-même pendant quelques secondes." à l'écran, affiche un texte clair "Mets pause !" avec une petite barre de progression ou un compte à rebours visuel de 3 secondes (`self.wait` inclus).
+4. **Démarche d'entretien (24-50s)** : Ne donne PAS juste la formule finale ! Explique **comment un bon candidat raisonne en entretien** :
+   - Quel est le piège intuitif à éviter ?
+   - Comment simplifier le problème (ex: petit cas n=2, symétrie, événement complémentaire, invariant) ?
+   - Étape de calcul/logique visuelle claire.
+5. **Résultat final & Outro (50-60s)** : Réponse finale bien mise en valeur en `YELLOW` + une question courte pour engager les commentaires ("Tu l'avais trouvé avant la pause ?").
+
+### RÈGLES TECHNIQUES STRICTES :
+1. **Oracle de vérification** : dans `verification_code`, écris un script Python autonome (SymPy et/ou simulation Monte-Carlo avec `random` d'au moins 50 000 tirages) contenant un `assert` qui prouve la solution.
+2. **Format vertical 9:16** : configure toujours en haut de `manim_code` :
    config.frame_width = 9
    config.frame_height = 16
    config.pixel_width = 1080
    config.pixel_height = 1920
    config.background_color = "#0b0e14"
-3. Zone de sécurité stricte : x dans [-3.8, 3.8], y dans [-6.5, 6.5].
-4. Palette 3Blue1Brown : BLUE_C (structure/énoncé), RED_C (piège/erreur intuitive), GREEN_C (solution valide), YELLOW (résultat final et mise en emphase), GREY_B (repères secondaires).
-5. Animations fluides : privilégie ReplacementTransform, TransformMatchingTex, LaggedStart, Circumscribe et ValueTracker + always_redraw. Ne superpose jamais les flèches et les labels.
-6. Narration orale naturelle : dans `narration`, écris tout le texte lu par la voix off en français naturel, sans aucun LaTeX brut, avec des phrases courtes et rythmées (Hook -> Piège intuitif -> Résolution visuelle -> Conclusion + question ouverte).
-7. Cohérence logique absolue : l'animation visuelle doit illustrer le cas où la bonne stratégie réussit (ex: montrer le gain réel quand on applique la bonne méthode).
+3. **Zone de sécurité TikTok** : x dans [-3.6, 3.6], y dans [-5.8, 6.2] (évite le bas de l'écran où se trouvent la description et les boutons TikTok).
+4. **Anti-débordement de texte (CRITIQUE)** :
+   - Aucune ligne de `Text(...)` ne doit dépasser **28 caractères**. Coupe toujours les phrases avec `\\n`.
+   - Pour chaque titre ou bloc de texte, vérifie la largeur : si besoin ajoute `.scale_to_fit_width(min(obj.width, 7.0))`.
+5. **Anti-superposition visuelle (CRITIQUE)** :
+   - Ne superpose JAMAIS deux formes colorées transparentes (`Arc`, `Sector`, `Polygon`, `Rectangle`) au même endroit.
+   - Utilise systématiquement `VGroup(...).arrange(DOWN, buff=0.45)` ou `.arrange(RIGHT, buff=0.45)` pour espacer proprement les éléments.
+6. **Synchronisation et rythme** :
+   - La vidéo Manim DOIT durer **entre 45 et 65 secondes** au total. Utilise des `self.wait(2)` à `self.wait(4)` entre les étapes pour laisser le temps de lire et de suivre la voix off.
+   - Efface proprement les anciens éléments avec `FadeOut(...)` avant d'afficher la scène suivante.
+7. **Palette 3Blue1Brown** : `BLUE_C` (énoncé/structure), `RED_C` (piège intuitif), `GREEN_C` (raisonnement valide), `YELLOW` (résultat final et pause), `GREY_B` (repères secondaires).
+8. **Narration orale naturelle** : dans `narration`, écris tout le texte lu par la voix off en français naturel, sans aucun LaTeX brut, ni astérisques, ni emojis. Phrases courtes et rythmées.
 
 Réponds EXCLUSIVEMENT en JSON valide avec les clés exactes :
 {
-  "sujet": "Nom du brain teaser",
+  "sujet": "Nom court du brain teaser",
+  "mots_cles": "3 mots-clés séparés par des virgules",
   "verification_code": "Code Python autonome avec assert",
   "narration": "Texte complet lu par la voix off, sans LaTeX",
   "manim_code": "Code Python complet définissant la classe VideoScene(Scene)"
@@ -49,7 +69,11 @@ def load_history() -> list[str]:
             return json.loads(content)
     return []
 
-README_FILE = Path("README.md")
+
+def save_history(history: list[str]):
+    HISTORY_FILE.write_text(
+        json.dumps(history, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
 
 
 def update_readme(history: list[str]):
@@ -67,11 +91,6 @@ def update_readme(history: list[str]):
     README_FILE.write_text(
         f"{before}{start_tag}\n{lines}\n{end_tag}{after}",
         encoding="utf-8",
-    )
-
-def save_history(history: list[str]):
-    HISTORY_FILE.write_text(
-        json.dumps(history, indent=2, ensure_ascii=False), encoding="utf-8"
     )
 
 
@@ -92,8 +111,23 @@ def run_cmd(cmd: list[str]) -> tuple[bool, str]:
     return res.returncode == 0, f"{res.stderr}\n{res.stdout}"
 
 
+def get_duration(file_path: str) -> float:
+    ok, out = run_cmd([
+        "ffprobe", "-v", "error",
+        "-show_entries", "format=duration",
+        "-of", "default=noprint_wrappers=1:nokey=1",
+        file_path,
+    ])
+    if ok:
+        try:
+            return float(out.strip().splitlines()[-1])
+        except ValueError:
+            pass
+    return 0.0
+
+
 async def build_voice(text: str, out_path: Path):
-    communicate = edge_tts.Communicate(text, "fr-FR-HenriNeural", rate="+8%")
+    communicate = edge_tts.Communicate(text, "fr-FR-HenriNeural", rate="+6%")
     await communicate.save(str(out_path))
 
 
@@ -107,7 +141,6 @@ def main():
     print("Appel initial à Gemini...")
     data = call_gemini(user_prompt)
 
-    # Boucle d'auto-correction (3 essais max)
     for attempt in range(1, 4):
         print(f"--- Tentative {attempt}/3 : {data.get('sujet', 'Inconnu')} ---")
 
@@ -144,33 +177,51 @@ def main():
         asyncio.run(build_voice(data["narration"], audio_file))
         print("[OK] Voix off générée.")
 
-        # 4. Recherche dynamique de la vidéo générée par Manim (1080p30 ou 1920p30)
+        # 4. Recherche dynamique de la vidéo générée par Manim
         video_matches = list(Path("media/videos").rglob("raw_video.mp4"))
         if not video_matches:
             raise FileNotFoundError("Impossible de trouver raw_video.mp4 dans media/videos.")
         raw_video = str(video_matches[0])
 
-        # 5. Assemblage final avec FFmpeg
+        # 5. Ajustement de la durée pour ne JAMAIS couper la voix off
+        video_dur = get_duration(raw_video)
+        audio_dur = get_duration(str(audio_file))
+        print(f"Durées -> Vidéo: {video_dur:.1f}s | Audio: {audio_dur:.1f}s")
+
         final_video = OUTPUT_DIR / "final_short.mp4"
-        ok, log = run_cmd([
-            "ffmpeg", "-y",
-            "-i", raw_video,
-            "-i", str(audio_file),
-            "-c:v", "copy",
-            "-c:a", "aac",
-            "-shortest",
-            str(final_video),
-        ])
+        if audio_dur > video_dur:
+            pad_sec = audio_dur - video_dur + 1.0
+            ffmpeg_cmd = [
+                "ffmpeg", "-y",
+                "-i", raw_video,
+                "-i", str(audio_file),
+                "-vf", f"tpad=stop_mode=clone:stop_duration={pad_sec:.2f}",
+                "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                "-c:a", "aac",
+                str(final_video),
+            ]
+        else:
+            ffmpeg_cmd = [
+                "ffmpeg", "-y",
+                "-i", raw_video,
+                "-i", str(audio_file),
+                "-c:v", "copy",
+                "-c:a", "aac",
+                str(final_video),
+            ]
+
+        ok, log = run_cmd(ffmpeg_cmd)
         if not ok:
             raise RuntimeError(f"FFmpeg a échoué :\n{log}")
 
-        # 6. Mise à jour de l'historique
-        history.append(data["sujet"])
-        save_history(history)
-        history.append(data["sujet"])
+        # 6. Mise à jour de l'historique et du README
+        label = data["sujet"]
+        if data.get("mots_cles"):
+            label = f"{label} — {data['mots_cles']}"
+        history.append(label)
         save_history(history)
         update_readme(history)
-        print(f"SUCCÈS : {final_video} généré pour '{data['sujet']}'")
+        print(f"SUCCÈS : {final_video} généré pour '{label}'")
         return
 
     raise RuntimeError("Échec après 3 tentatives d'auto-correction.")
