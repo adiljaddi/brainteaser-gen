@@ -9,7 +9,7 @@ from google import genai
 
 # Clé API lue depuis les GitHub Secrets (GEMINI_API_KEY)
 client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
-MODEL = "gemini-2.5-flash"  # Modèle Flash rapide (Free Tier)
+MODEL = "gemini-3.5-flash-lite"
 
 HISTORY_FILE = Path("history.json")
 OUTPUT_DIR = Path("output")
