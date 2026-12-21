@@ -8,7 +8,7 @@ import pytest
 HISTORY_PATH = Path(__file__).resolve().parent.parent / "history.json"
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-from core import is_duplicate, suggest_next_categories  # Adapte 'core' si besoin
+from brainteaser.history import is_duplicate, suggest_next_categories
 
 
 def _load_real_history() -> list[dict]:
