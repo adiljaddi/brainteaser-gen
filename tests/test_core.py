@@ -1,8 +1,11 @@
 import json
+import sys
+from pathlib import Path
+
 import pytest
 
 HISTORY_PATH = Path(__file__).resolve().parent.parent / "history.json"
-
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 def _load_real_history() -> list[dict]:
     if not HISTORY_PATH.exists():
