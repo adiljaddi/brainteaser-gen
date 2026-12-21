@@ -57,17 +57,27 @@
       gap: 12px;
       padding: 16px 32px;
       border-radius: 999px;
-      font-size: 28px;
+      font-size: 26px;
       font-weight: 800;
       letter-spacing: 1.5px;
       text-transform: uppercase;
-      margin-bottom: 42px;
+      margin-bottom: 36px;
     }
     .badge-hook { background: rgba(250, 204, 21, 0.14); color: #facc15; border: 2px solid #facc15; }
     .badge-enonce { background: rgba(56, 189, 248, 0.14); color: #38bdf8; border: 2px solid #38bdf8; }
     .badge-pause { background: rgba(250, 204, 21, 0.2); color: #fde047; border: 2px solid #fde047; }
     .badge-res { background: rgba(74, 222, 128, 0.14); color: #4ade80; border: 2px solid #4ade80; }
     .badge-outro { background: rgba(192, 132, 252, 0.16); color: #d8b4fe; border: 2px solid #d8b4fe; }
+
+    .meta-pill {
+      font-size: 22px;
+      font-weight: 700;
+      color: #94a3b8;
+      margin-top: -18px;
+      margin-bottom: 28px;
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+    }
 
     .card {
       width: 100%;
@@ -80,7 +90,7 @@
     }
 
     .title {
-      font-size: 64px;
+      font-size: 62px;
       font-weight: 900;
       line-height: 1.18;
       color: #ffffff;
@@ -88,7 +98,7 @@
     }
 
     .body-text {
-      font-size: 46px;
+      font-size: 44px;
       font-weight: 500;
       line-height: 1.4;
       color: #e2e8f0;
@@ -96,6 +106,7 @@
 
     .highlight { color: #facc15; font-weight: 800; }
 
+    /* Compte à rebours : anneau indépendant, chiffre toujours droit */
     .countdown-wrapper {
       position: relative;
       width: 260px;
@@ -119,11 +130,51 @@
       z-index: 2;
     }
 
+    /* Visualisation légère par catégorie */
+    #category-visual {
+      width: 100%;
+      margin-bottom: 26px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 14px;
+      min-height: 52px;
+    }
+    .prob-bar-wrap {
+      width: 100%;
+      height: 22px;
+      background: #1e293b;
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+    }
+    .prob-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #38bdf8, #4ade80);
+      border-radius: 999px;
+    }
+    .visual-node {
+      padding: 10px 20px;
+      border-radius: 14px;
+      font-size: 24px;
+      font-weight: 800;
+      background: rgba(15, 23, 42, 0.9);
+      border: 2px solid #334155;
+      color: #64748b;
+    }
+    .visual-node.active {
+      border-color: #facc15;
+      color: #facc15;
+      background: rgba(250, 204, 21, 0.12);
+    }
+
     .step-header {
       width: 100%;
       display: flex;
-      justify-content: flex-end;
-      font-size: 26px;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 24px;
       font-weight: 800;
       color: #94a3b8;
       margin-bottom: 14px;
@@ -135,8 +186,8 @@
       background: rgba(15, 23, 42, 0.96);
       border-left: 12px solid #38bdf8;
       border-radius: 28px;
-      padding: 46px 44px;
-      margin-bottom: 36px;
+      padding: 44px 42px;
+      margin-bottom: 32px;
       text-align: left;
       box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
       will-change: opacity, transform;
@@ -144,18 +195,20 @@
     .active-step-card.piege { border-left-color: #f87171; }
     .active-step-card.idee { border-left-color: #facc15; }
     .active-step-card.calcul { border-left-color: #4ade80; }
+    .active-step-card.verification { border-left-color: #38bdf8; }
     .step-label {
-      font-size: 28px;
+      font-size: 26px;
       font-weight: 900;
       text-transform: uppercase;
       letter-spacing: 1.2px;
-      margin-bottom: 14px;
+      margin-bottom: 12px;
     }
     .piege .step-label { color: #f87171; }
     .idee .step-label { color: #facc15; }
     .calcul .step-label { color: #4ade80; }
+    .verification .step-label { color: #38bdf8; }
     .step-text {
-      font-size: 44px;
+      font-size: 42px;
       font-weight: 600;
       line-height: 1.36;
       color: #f8fafc;
@@ -166,13 +219,13 @@
       background: #0a0e17;
       border: 2px solid #1e293b;
       border-radius: 28px;
-      padding: 36px 36px;
+      padding: 34px 34px;
       font-family: "DejaVu Sans Mono", "Courier New", monospace;
       text-align: left;
     }
     .code-line {
-      font-size: 32px;
-      line-height: 1.65;
+      font-size: 31px;
+      line-height: 1.62;
       color: #475569;
       padding: 8px 16px;
       border-radius: 12px;
@@ -190,17 +243,27 @@
       background: linear-gradient(135deg, rgba(250, 204, 21, 0.22), rgba(74, 222, 128, 0.16));
       border: 3px solid #facc15;
       border-radius: 32px;
-      padding: 50px 42px;
-      margin: 30px 0;
-      font-size: 66px;
+      padding: 46px 40px;
+      margin: 26px 0;
+      font-size: 64px;
       font-weight: 900;
       color: #facc15;
     }
+    .key-idea {
+      font-size: 32px;
+      line-height: 1.35;
+      color: #cbd5e1;
+      margin-bottom: 24px;
+      padding: 18px 24px;
+      background: rgba(56, 189, 248, 0.08);
+      border-radius: 18px;
+      border: 1px solid rgba(56, 189, 248, 0.25);
+    }
     .punchline {
-      font-size: 42px;
+      font-size: 40px;
       font-weight: 800;
       color: #38bdf8;
-      margin-bottom: 26px;
+      margin-bottom: 22px;
     }
   </style>
 </head>
@@ -209,7 +272,8 @@
 
   <div id="safe-area">
     <div id="scene-hook" class="scene">
-      <div class="badge badge-hook">⚡ Entretien Quant &amp; Tech</div>
+      <div class="badge badge-hook" id="hook-badge">⚡ Défi Quant &amp; Tech</div>
+      <div class="meta-pill" id="hook-meta"></div>
       <div class="card">
         <div class="title" id="hook-title"></div>
         <div class="body-text highlight" id="hook-sub"></div>
@@ -219,7 +283,7 @@
     <div id="scene-enonce" class="scene">
       <div class="badge badge-enonce">📌 L'énoncé</div>
       <div class="card">
-        <div class="title" style="font-size: 52px;" id="enonce-title"></div>
+        <div class="title" style="font-size: 50px;" id="enonce-title"></div>
         <div class="body-text" id="enonce-text"></div>
       </div>
     </div>
@@ -238,7 +302,11 @@
 
     <div id="scene-resolution" class="scene">
       <div class="badge badge-res">🧠 Démarche de résolution</div>
-      <div class="step-header" id="step-counter">1 / 4</div>
+      <div id="category-visual"></div>
+      <div class="step-header">
+        <span id="step-cat-label"></span>
+        <span id="step-counter">1 / 4</span>
+      </div>
       <div class="active-step-card" id="active-step-card">
         <div class="step-label" id="active-step-label"></div>
         <div class="step-text" id="active-step-text"></div>
@@ -250,8 +318,9 @@
       <div class="badge badge-outro">🎯 Résultat final</div>
       <div class="card">
         <div class="answer-box" id="final-answer"></div>
+        <div class="key-idea" id="outro-idea"></div>
         <div class="punchline" id="outro-punchline"></div>
-        <div class="body-text" id="outro-question"></div>
+        <div class="body-text" style="font-size: 38px;" id="outro-question"></div>
       </div>
     </div>
   </div>
@@ -265,6 +334,27 @@
       return 1 - Math.pow(1 - x, 3);
     }
 
+    function buildCategoryVisual(cat) {
+      const box = document.getElementById("category-visual");
+      box.innerHTML = "";
+      const c = (cat || "").toLowerCase();
+
+      if (c.includes("probab") || c.includes("stat")) {
+        box.innerHTML = '<div class="prob-bar-wrap"><div class="prob-bar-fill" id="prob-fill"></div></div>';
+      } else {
+        const labels = c.includes("algo") || c.includes("info")
+          ? ["Entrée", "Invariant", "Boucle", "Sortie"]
+          : ["Piège", "Modèle", "Preuve", "Check"];
+        labels.forEach((lbl, idx) => {
+          const n = document.createElement("div");
+          n.className = "visual-node";
+          n.id = "vnode-" + idx;
+          n.textContent = lbl;
+          box.appendChild(n);
+        });
+      }
+    }
+
     window.initVideo = function(data, durations) {
       DATA = data;
       const order = ["hook", "enonce", "pause", "resolution", "outro"];
@@ -276,13 +366,20 @@
       });
       TOTAL = acc || 1;
 
+      const meta = [data.categorie, data.difficulte].filter(Boolean).join(" · ");
+      document.getElementById("hook-meta").textContent = meta;
+      document.getElementById("step-cat-label").textContent = meta;
+
       document.getElementById("hook-title").textContent = data.hook_title;
       document.getElementById("hook-sub").textContent = data.sujet;
       document.getElementById("enonce-title").textContent = data.sujet;
       document.getElementById("enonce-text").textContent = data.enonce_court;
       document.getElementById("final-answer").textContent = data.reponse_finale;
+      document.getElementById("outro-idea").textContent = data.idee_centrale || "";
       document.getElementById("outro-punchline").textContent = data.punchline || "";
       document.getElementById("outro-question").textContent = data.question_outro;
+
+      buildCategoryVisual(data.categorie);
 
       const codeContainer = document.getElementById("code-container");
       codeContainer.innerHTML = "";
@@ -300,7 +397,6 @@
         Math.min(100, Math.max(0, (t / TOTAL) * 100)) + "%";
 
       const FADE = 0.35;
-
       let current = CUM[CUM.length - 1];
       for (const seg of CUM) {
         if (t >= seg.start && t < seg.end) { current = seg; break; }
@@ -319,7 +415,6 @@
           const alpha = seg.key === "hook" ? outP : Math.min(inP, outP);
           const e = easeOutCubic(Math.max(0, Math.min(1, alpha)));
           const yOffset = (1 - easeOutCubic(inP)) * 28;
-
           el.style.opacity = String(e);
           el.style.transform = `translateY(${yOffset}px)`;
         } else {
@@ -336,11 +431,22 @@
       }
 
       if (current.key === "resolution") {
+        const pRatio = Math.min(1, Math.max(0, localT / segDur));
+        const probFill = document.getElementById("prob-fill");
+        if (probFill) {
+          probFill.style.width = `${easeOutCubic(pRatio) * 100}%`;
+        }
+
         const steps = DATA.etapes_resolution || [];
         const stepDur = segDur / Math.max(1, steps.length);
         const stepIdx = Math.min(steps.length - 1, Math.floor(localT / stepDur));
         const stepLocalT = localT - stepIdx * stepDur;
         const step = steps[stepIdx];
+
+        for (let i = 0; i < 4; i++) {
+          const vn = document.getElementById("vnode-" + i);
+          if (vn) vn.className = i === Math.min(3, stepIdx) ? "visual-node active" : "visual-node";
+        }
 
         if (step) {
           document.getElementById("step-counter").textContent = `${stepIdx + 1} / ${steps.length}`;
@@ -355,7 +461,7 @@
         }
 
         const lines = DATA.code_lines || [];
-        const activeLine = Math.min(lines.length - 1, Math.floor((localT / segDur) * lines.length));
+        const activeLine = Math.min(lines.length - 1, Math.floor(pRatio * lines.length));
         lines.forEach((_, idx) => {
           const el = document.getElementById("code-" + idx);
           if (!el) return;
