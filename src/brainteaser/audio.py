@@ -39,8 +39,18 @@ def _try_gemini_tts(text: str, out_mp3: Path) -> bool:
         client = genai.Client(api_key=get_api_key())
         response = client.models.generate_content(
             model=TTS_MODEL,
-            contents=f"Lis ce texte en français avec un ton naturel, dynamique et captivant : {text}",
-            config=types.GenerateContentConfig(response_modalities=["AUDIO"]),
+            contents=text,
+            config=types.GenerateContentConfig(
+                system_instruction="Lis ce texte en français avec un ton naturel, dynamique et captivant.",
+                response_modalities=["AUDIO"],
+                speech_config=types.SpeechConfig(
+                    voice_config=types.VoiceConfig(
+                        prebuilt_voice_config=types.PrebuiltVoiceConfig(
+                            voice_name="Puck"  # Voix figée pour garder un timbre identique sur tous les segments
+                        )
+                    )
+                ),
+            ),
         )
         audio_bytes = response.candidates[0].content.parts[0].inline_data.data
         raw_wav = out_mp3.with_suffix(".wav")
