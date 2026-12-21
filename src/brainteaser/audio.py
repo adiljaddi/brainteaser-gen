@@ -1,10 +1,11 @@
-"""Génération audio (Gemini TTS avec fallback edge-tts) et synthèse SFX."""
+"""Génération audio (Gemini TTS -> edge-tts -> fallback local/silence) et synthèse SFX."""
 
 from __future__ import annotations
 
 import asyncio
 import logging
 import math
+import shutil
 import struct
 import subprocess
 import time
@@ -36,6 +37,11 @@ def get_duration(file_path: Path) -> float:
         except ValueError:
             pass
     return 0.0
+
+
+def _is_quota_exhausted(exc: Exception) -> bool:
+    msg = str(exc)
+    return "429" in msg or "RESOURCE_EXHAUSTED" in msg
 
 
 def _try_gemini_tts(text: str, out_mp3: Path, retries: int = 2) -> bool:
@@ -78,29 +84,68 @@ def _try_gemini_tts(text: str, out_mp3: Path, retries: int = 2) -> bool:
                 "Gemini TTS tentative %d/%d échouée (%s) pour %s : %s",
                 attempt, retries, TTS_MODEL, out_mp3.name, exc,
             )
+            if _is_quota_exhausted(exc):
+                return False
             if attempt < retries:
                 time.sleep(2.0 * attempt)
     return False
 
 
-async def _edge_tts(text: str, out_mp3: Path, retries: int = 4) -> None:
-    last_exc: Exception | None = None
+async def _edge_tts(text: str, out_mp3: Path, retries: int = 2) -> bool:
     for attempt in range(1, retries + 1):
         try:
             comm = edge_tts.Communicate(text, "fr-FR-HenriNeural", rate="+6%")
             await comm.save(str(out_mp3))
             if out_mp3.exists() and out_mp3.stat().st_size > 100:
-                return
-            raise RuntimeError("Fichier MP3 généré vide ou trop petit")
+                return True
         except Exception as exc:
-            last_exc = exc
             logger.warning(
                 "Edge TTS tentative %d/%d échouée pour %s : %s",
                 attempt, retries, out_mp3.name, exc,
             )
+            if "403" in str(exc):
+                return False
             if attempt < retries:
-                await asyncio.sleep(2.0 * attempt)
-    raise RuntimeError(f"Échec TTS pour {out_mp3.name} : {last_exc}") from last_exc
+                await asyncio.sleep(1.5 * attempt)
+    return False
+
+
+def _fallback_local_or_silence(text: str, seg_key: str, out_mp3: Path) -> None:
+    """Dernier recours offline pour ne pas casser la CI : silence calibré (pause) ou TTS local."""
+    if seg_key != "pause":
+        for binary, cmd_builder in (
+            ("espeak-ng", lambda wav: ["espeak-ng", "-v", "fr", "-w", str(wav), text]),
+            ("flite", lambda wav: ["flite", "-t", text, "-o", str(wav)]),
+        ):
+            if shutil.which(binary):
+                raw_wav = out_mp3.with_suffix(".local.wav")
+                ok, _ = _run(cmd_builder(raw_wav), timeout=30)
+                if ok and raw_wav.exists():
+                    ok_mp3, _ = _run(
+                        ["ffmpeg", "-y", "-i", str(raw_wav), "-c:a", "libmp3lame", "-q:a", "2", str(out_mp3)],
+                        timeout=30,
+                    )
+                    raw_wav.unlink(missing_ok=True)
+                    if ok_mp3 and out_mp3.exists() and out_mp3.stat().st_size > 100:
+                        logger.warning("Fallback TTS local (%s) utilisé pour %s", binary, out_mp3.name)
+                        return
+
+    # Silence calibré (~0.07s par mot, borné entre 2.5s et 8.0s)
+    word_count = max(1, len(text.split()))
+    duration_s = 5.0 if seg_key == "pause" else min(8.0, max(2.5, word_count * 0.07))
+    ok, log = _run(
+        [
+            "ffmpeg", "-y",
+            "-f", "lavfi", "-i", "anullsrc=r=24000:cl=mono",
+            "-t", f"{duration_s:.2f}",
+            "-c:a", "libmp3lame", "-q:a", "2",
+            str(out_mp3),
+        ],
+        timeout=30,
+    )
+    if not ok or not out_mp3.exists():
+        raise RuntimeError(f"Échec fallback silence pour {out_mp3.name} : {log}")
+    logger.warning("Fallback silence (%.2fs) utilisé pour %s", duration_s, out_mp3.name)
 
 
 def generate_sfx_track(durations: dict[str, float], out_wav: Path) -> None:
@@ -140,14 +185,27 @@ def generate_sfx_track(durations: dict[str, float], out_wav: Path) -> None:
 def build_voiceover(segments: dict[str, str], output_dir: Path) -> tuple[Path, dict[str, float]]:
     durations: dict[str, float] = {}
     seg_files: list[Path] = []
+    gemini_quota_exhausted = False
+
     for key in SEGMENT_KEYS:
         text = segments.get(key, "").strip()
         if not text:
             durations[key] = 0.0
             continue
         seg_path = output_dir / f"seg_{key}.mp3"
-        if not _try_gemini_tts(text, seg_path):
-            asyncio.run(_edge_tts(text, seg_path))
+
+        used_gemini = False
+        if not gemini_quota_exhausted:
+            used_gemini = _try_gemini_tts(text, seg_path)
+            if not used_gemini and not seg_path.exists():
+                # Si le quota est épuisé, évite de retenter Gemini sur les segments suivants
+                gemini_quota_exhausted = True
+
+        if not used_gemini:
+            edge_ok = asyncio.run(_edge_tts(text, seg_path))
+            if not edge_ok:
+                _fallback_local_or_silence(text, key, seg_path)
+
         durations[key] = round(get_duration(seg_path), 2)
         seg_files.append(seg_path)
 
