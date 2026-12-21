@@ -1,18 +1,11 @@
-"""Génération d'énigmes structurées via Gemini avec disponibilité asynchrone et validation Pydantic."""
+"""Génération d'énigmes structurées via Gemini avec fallback direct et validation Pydantic."""
 
 from __future__ import annotations
 
-import asyncio
 import json
 import re
-import time
 from google import genai
-from brainteaser.config import (
-    MAX_WAIT_MODEL_SEC,
-    MODEL_CHECK_INTERVAL_SEC,
-    MODELS_PRIORITY,
-    get_api_key,
-)
+from brainteaser.config import MODELS_PRIORITY, get_api_key
 from brainteaser.models import BrainTeaserPayload
 
 SYSTEM_PROMPT = """Tu es un créateur de contenu scientifique expert en vidéos courtes verticales (60 à 75 secondes) et en entretiens Quant/Tech.
@@ -79,31 +72,9 @@ def _parse_json(raw: str) -> dict:
     return json.loads(cleaned)
 
 
-async def _ping(client: genai.Client, model: str) -> str | None:
-    def _call():
-        client.models.generate_content(model=model, contents="ok", config={"max_output_tokens": 1})
-    try:
-        await asyncio.to_thread(_call)
-        return model
-    except Exception:
-        return None
-
-
-async def find_available_model(client: genai.Client) -> str:
-    start = time.time()
-    while time.time() - start < MAX_WAIT_MODEL_SEC:
-        results = await asyncio.gather(*(_ping(client, m) for m in MODELS_PRIORITY))
-        for m in MODELS_PRIORITY:
-            if m in results:
-                return m
-        await asyncio.sleep(MODEL_CHECK_INTERVAL_SEC)
-    raise RuntimeError(f"Aucun modèle Gemini disponible après {MAX_WAIT_MODEL_SEC}s.")
-
-
 def generate_brainteaser(prompt: str, model_name: str | None = None) -> tuple[BrainTeaserPayload, str]:
     client = genai.Client(api_key=get_api_key())
-    active = model_name or asyncio.run(find_available_model(client))
-    candidates = [active] + [m for m in MODELS_PRIORITY if m != active]
+    candidates = [model_name] + [m for m in MODELS_PRIORITY if m != model_name] if model_name else list(MODELS_PRIORITY)
 
     last_err: Exception | None = None
     for m in candidates:

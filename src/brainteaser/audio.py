@@ -11,14 +11,21 @@ import subprocess
 import time
 import wave
 from pathlib import Path
+from typing import Literal
+
 import edge_tts
 from google import genai
 from google.genai import types
+
 from brainteaser.config import TTS_MODEL, get_api_key
 
 logger = logging.getLogger(__name__)
 
 SEGMENT_KEYS = ["hook", "enonce", "pause", "resolution", "outro"]
+SEC_PER_WORD = 0.38
+PAUSE_DURATION_SEC = 5.0
+
+TTSStatus = Literal["ok", "quota", "error"]
 
 
 def _run(cmd: list[str], timeout: int = 60) -> tuple[bool, str]:
@@ -39,13 +46,27 @@ def get_duration(file_path: Path) -> float:
     return 0.0
 
 
+def estimate_video_duration(segments: dict[str, str]) -> float:
+    """Estime la durée totale (en secondes) à partir du texte brut avant d'appeler le TTS."""
+    total = 0.0
+    for key in SEGMENT_KEYS:
+        text = segments.get(key, "").strip()
+        if not text:
+            continue
+        if key == "pause":
+            total += PAUSE_DURATION_SEC
+        else:
+            words = max(1, len(text.split()))
+            total += words * SEC_PER_WORD
+    return round(total, 1)
+
+
 def _is_quota_exhausted(exc: Exception) -> bool:
     msg = str(exc)
     return "429" in msg or "RESOURCE_EXHAUSTED" in msg
 
 
-def _try_gemini_tts(text: str, out_mp3: Path, retries: int = 2) -> bool:
-    client = genai.Client(api_key=get_api_key())
+def _try_gemini_tts(client: genai.Client, text: str, out_mp3: Path, retries: int = 2) -> TTSStatus:
     prompt = f"Lis ce texte en français avec un ton naturel, dynamique et captivant : {text}"
 
     for attempt in range(1, retries + 1):
@@ -72,12 +93,16 @@ def _try_gemini_tts(text: str, out_mp3: Path, retries: int = 2) -> bool:
                 wf.setframerate(24000)
                 wf.writeframes(audio_bytes)
             ok, log = _run(
-                ["ffmpeg", "-y", "-i", str(raw_wav), "-c:a", "libmp3lame", "-q:a", "2", str(out_mp3)],
+                [
+                    "ffmpeg", "-y", "-i", str(raw_wav),
+                    "-ar", "24000", "-ac", "1",
+                    "-c:a", "libmp3lame", "-q:a", "2", str(out_mp3),
+                ],
                 timeout=30,
             )
             raw_wav.unlink(missing_ok=True)
             if ok and out_mp3.exists() and out_mp3.stat().st_size > 100:
-                return True
+                return "ok"
             logger.warning("ffmpeg conversion TTS échouée pour %s : %s", out_mp3.name, log)
         except Exception as exc:
             logger.warning(
@@ -85,10 +110,10 @@ def _try_gemini_tts(text: str, out_mp3: Path, retries: int = 2) -> bool:
                 attempt, retries, TTS_MODEL, out_mp3.name, exc,
             )
             if _is_quota_exhausted(exc):
-                return False
+                return "quota"
             if attempt < retries:
                 time.sleep(2.0 * attempt)
-    return False
+    return "error"
 
 
 async def _edge_tts(text: str, out_mp3: Path, retries: int = 2) -> bool:
@@ -111,8 +136,10 @@ async def _edge_tts(text: str, out_mp3: Path, retries: int = 2) -> bool:
 
 
 def _fallback_local_or_silence(text: str, seg_key: str, out_mp3: Path) -> None:
-    """Dernier recours offline pour ne pas casser la CI : silence calibré (pause) ou TTS local."""
-    if seg_key != "pause":
+    """Dernier recours offline : silence calibré (pause) ou TTS local / silence proportionnel."""
+    if seg_key == "pause":
+        duration_s = PAUSE_DURATION_SEC
+    else:
         for binary, cmd_builder in (
             ("espeak-ng", lambda wav: ["espeak-ng", "-v", "fr", "-w", str(wav), text]),
             ("flite", lambda wav: ["flite", "-t", text, "-o", str(wav)]),
@@ -122,7 +149,11 @@ def _fallback_local_or_silence(text: str, seg_key: str, out_mp3: Path) -> None:
                 ok, _ = _run(cmd_builder(raw_wav), timeout=30)
                 if ok and raw_wav.exists():
                     ok_mp3, _ = _run(
-                        ["ffmpeg", "-y", "-i", str(raw_wav), "-c:a", "libmp3lame", "-q:a", "2", str(out_mp3)],
+                        [
+                            "ffmpeg", "-y", "-i", str(raw_wav),
+                            "-ar", "24000", "-ac", "1",
+                            "-c:a", "libmp3lame", "-q:a", "2", str(out_mp3),
+                        ],
                         timeout=30,
                     )
                     raw_wav.unlink(missing_ok=True)
@@ -130,9 +161,9 @@ def _fallback_local_or_silence(text: str, seg_key: str, out_mp3: Path) -> None:
                         logger.warning("Fallback TTS local (%s) utilisé pour %s", binary, out_mp3.name)
                         return
 
-    # Silence calibré (~0.07s par mot, borné entre 2.5s et 8.0s)
-    word_count = max(1, len(text.split()))
-    duration_s = 5.0 if seg_key == "pause" else min(8.0, max(2.5, word_count * 0.07))
+        word_count = max(1, len(text.split()))
+        duration_s = min(28.0, max(4.0, word_count * SEC_PER_WORD))
+
     ok, log = _run(
         [
             "ffmpeg", "-y",
@@ -183,9 +214,14 @@ def generate_sfx_track(durations: dict[str, float], out_wav: Path) -> None:
 
 
 def build_voiceover(segments: dict[str, str], output_dir: Path) -> tuple[Path, dict[str, float]]:
+    # Nettoyage des anciens segments pour éviter toute pollution entre tentatives
+    for old_seg in output_dir.glob("seg_*.mp3"):
+        old_seg.unlink(missing_ok=True)
+
     durations: dict[str, float] = {}
     seg_files: list[Path] = []
     gemini_quota_exhausted = False
+    client = genai.Client(api_key=get_api_key())
 
     for key in SEGMENT_KEYS:
         text = segments.get(key, "").strip()
@@ -194,11 +230,19 @@ def build_voiceover(segments: dict[str, str], output_dir: Path) -> tuple[Path, d
             continue
         seg_path = output_dir / f"seg_{key}.mp3"
 
+        # Économie de quota : le segment pause est un silence calibré + SFX
+        if key == "pause":
+            _fallback_local_or_silence(text, key, seg_path)
+            durations[key] = round(get_duration(seg_path), 2)
+            seg_files.append(seg_path)
+            continue
+
         used_gemini = False
         if not gemini_quota_exhausted:
-            used_gemini = _try_gemini_tts(text, seg_path)
-            if not used_gemini and not seg_path.exists():
-                # Si le quota est épuisé, évite de retenter Gemini sur les segments suivants
+            status = _try_gemini_tts(client, text, seg_path)
+            if status == "ok":
+                used_gemini = True
+            elif status == "quota":
                 gemini_quota_exhausted = True
 
         if not used_gemini:
@@ -212,9 +256,13 @@ def build_voiceover(segments: dict[str, str], output_dir: Path) -> tuple[Path, d
     concat_file = output_dir / "concat_list.txt"
     concat_file.write_text("\n".join(f"file '{p.name}'" for p in seg_files), encoding="utf-8")
     merged = output_dir / "voiceover.mp3"
+    # Ré-encodage léger pour uniformiser sample rate et canaux en cas de mix de sources TTS
     ok, log = _run([
         "ffmpeg", "-y", "-f", "concat", "-safe", "0",
-        "-i", str(concat_file), "-c", "copy", str(merged),
+        "-i", str(concat_file),
+        "-ar", "24000", "-ac", "1",
+        "-c:a", "libmp3lame", "-q:a", "2",
+        str(merged),
     ], timeout=60)
     if not ok:
         raise RuntimeError(f"Concat audio échouée : {log}")
