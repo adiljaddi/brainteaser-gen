@@ -30,5 +30,8 @@ GitHub Actions (cron quotidien)
 ## 🎬 Vidéos déjà générées
 
 <!-- VIDEOS_START -->
-*Aucune vidéo générée pour l'instant.*
+- Le Paradoxe des Échecs Synchrones — probabilités, entretiens, quant
+- Le Probleme des 100 Portes de l'Entretien Tech — logique, algorithmique, entretiens, mathematiques
+- Le Paradoxe des Chaussons de Danse
+- Le Paradoxe des Chaussons de Danse
 <!-- VIDEOS_END -->
