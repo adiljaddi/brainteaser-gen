@@ -37,7 +37,7 @@ class VerificationSpec(BaseModel):
 class ResolutionStep(BaseModel):
     type: Literal["piege", "idee", "calcul", "verification"]
     label: str = Field(..., min_length=3, max_length=48)
-    texte: str = Field(..., min_length=10, max_length=220)
+    texte: str = Field(..., min_length=10, max_length=350)
 
 
 class NarrationSegments(BaseModel):
@@ -73,14 +73,14 @@ class BrainTeaserPayload(BaseModel):
     difficulte: Difficulty
     hook_type: str = Field(..., min_length=3, max_length=50)
     hook_title: str = Field(..., min_length=8, max_length=70)
-    enonce_court: str = Field(..., min_length=30, max_length=320)
-    idee_centrale: str = Field(..., min_length=10, max_length=180)
+    enonce_court: str = Field(..., min_length=30, max_length=400)
+    idee_centrale: str = Field(..., min_length=10, max_length=300)
     duree_estimee_sec: int = Field(..., ge=60, le=90)
     code_lines: list[str] = Field(..., min_length=3, max_length=5)
     etapes_resolution: list[ResolutionStep] = Field(..., min_length=3, max_length=5)
-    reponse_finale: str = Field(..., min_length=1, max_length=60)
-    punchline: str = Field(..., min_length=5, max_length=80)
-    question_outro: str = Field(..., min_length=10, max_length=120)
+    reponse_finale: str = Field(..., min_length=1, max_length=150)
+    punchline: str = Field(..., min_length=5, max_length=180)
+    question_outro: str = Field(..., min_length=10, max_length=160)
     verification_spec: VerificationSpec
     editorial_score: EditorialBreakdown
     narration_segments: NarrationSegments
