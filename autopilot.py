@@ -235,7 +235,6 @@ def build_voice_gemini_tts(text: str, out_mp3: Path) -> bool:
         print(f"[INFO] Fallback edge-tts (Gemini TTS indisponible : {e})")
         return False
 
-
 async def build_voice_edge_fallback(text: str, out_path: Path, retries: int = 3):
     for attempt in range(1, retries + 1):
         try:
