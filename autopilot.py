@@ -62,7 +62,7 @@ Réponds EXCLUSIVEMENT en JSON valide avec ces clés exactes :
   "reponse_finale": "Ex: 1 / 2 ou 10 portes",
   "punchline": "Phrase courte et mémorable (max 6 mots)",
   "question_outro": "Ex: Tu l'avais trouvé avant la pause ?",
-  "verification_code": "Script Python autonome (SymPy et/ou Monte-Carlo >= 50 000 tirages) avec assert qui prouve la solution",
+  "verification_code": "Script Python autonome (standard lib, SymPy et/ou NumPy >= 50 000 tirages) avec assert qui prouve la solution",
   "narration_segments": {
     "hook": "Texte oral naturel, dynamique, sans LaTeX ni emojis (~12-18 mots)",
     "enonce": "Texte oral clair (~35-45 mots)",
@@ -109,7 +109,6 @@ def parse_json_response(raw_text: str) -> dict:
 
 
 async def _ping_model(model_name: str) -> str | None:
-    """Envoie un micro-ping non bloquant pour tester si le modèle est dispo."""
     def _call():
         client.models.generate_content(
             model=model_name,
@@ -125,7 +124,6 @@ async def _ping_model(model_name: str) -> str | None:
 
 
 async def wait_for_available_model(max_wait_sec: int = 300, check_interval: int = 30) -> str:
-    """Teste les modèles en parallèle et attend qu'au moins un soit libre."""
     start = time.time()
     while time.time() - start < max_wait_sec:
         results = await asyncio.gather(*(_ping_model(m) for m in MODELS_PRIORITY))
@@ -234,6 +232,7 @@ def build_voice_gemini_tts(text: str, out_mp3: Path) -> bool:
     except Exception as e:
         print(f"[INFO] Fallback edge-tts (Gemini TTS indisponible : {e})")
         return False
+
 
 async def build_voice_edge_fallback(text: str, out_path: Path, retries: int = 3):
     for attempt in range(1, retries + 1):

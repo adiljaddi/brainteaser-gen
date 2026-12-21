@@ -39,6 +39,18 @@
       align-items: center;
     }
 
+    .scene {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      opacity: 0;
+      pointer-events: none;
+      will-change: opacity, transform;
+    }
+
     .badge {
       display: inline-flex;
       align-items: center;
@@ -84,7 +96,6 @@
 
     .highlight { color: #facc15; font-weight: 800; }
 
-    /* Compte à rebours : anneau qui tourne, chiffre qui reste DROIT */
     .countdown-wrapper {
       position: relative;
       width: 260px;
@@ -108,7 +119,6 @@
       z-index: 2;
     }
 
-    /* Résolution épurée : Étape active + Pseudo-code surligné */
     .step-header {
       width: 100%;
       display: flex;
@@ -129,6 +139,7 @@
       margin-bottom: 36px;
       text-align: left;
       box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+      will-change: opacity, transform;
     }
     .active-step-card.piege { border-left-color: #f87171; }
     .active-step-card.idee { border-left-color: #facc15; }
@@ -175,7 +186,6 @@
     }
     .code-line.done { color: #94a3b8; }
 
-    /* Outro */
     .answer-box {
       background: linear-gradient(135deg, rgba(250, 204, 21, 0.22), rgba(74, 222, 128, 0.16));
       border: 3px solid #facc15;
@@ -192,9 +202,6 @@
       color: #38bdf8;
       margin-bottom: 26px;
     }
-
-    .scene { display: none; width: 100%; flex-direction: column; align-items: center; }
-    .scene.visible { display: flex; }
   </style>
 </head>
 <body>
@@ -254,6 +261,10 @@
     let TOTAL = 1;
     let CUM = [];
 
+    function easeOutCubic(x) {
+      return 1 - Math.pow(1 - x, 3);
+    }
+
     window.initVideo = function(data, durations) {
       DATA = data;
       const order = ["hook", "enonce", "pause", "resolution", "outro"];
@@ -288,17 +299,34 @@
       document.getElementById("progress-bar").style.width =
         Math.min(100, Math.max(0, (t / TOTAL) * 100)) + "%";
 
+      const FADE = 0.35;
+
       let current = CUM[CUM.length - 1];
       for (const seg of CUM) {
         if (t >= seg.start && t < seg.end) { current = seg; break; }
       }
 
-      document.querySelectorAll(".scene").forEach(el => el.classList.remove("visible"));
-      const activeEl = document.getElementById("scene-" + current.key);
-      if (activeEl) activeEl.classList.add("visible");
-
       const localT = t - current.start;
       const segDur = Math.max(0.1, current.end - current.start);
+
+      for (const seg of CUM) {
+        const el = document.getElementById("scene-" + seg.key);
+        if (!el) continue;
+
+        if (seg.key === current.key) {
+          const inP = Math.min(1, localT / FADE);
+          const outP = Math.min(1, (seg.end - t) / FADE);
+          const alpha = seg.key === "hook" ? outP : Math.min(inP, outP);
+          const e = easeOutCubic(Math.max(0, Math.min(1, alpha)));
+          const yOffset = (1 - easeOutCubic(inP)) * 28;
+
+          el.style.opacity = String(e);
+          el.style.transform = `translateY(${yOffset}px)`;
+        } else {
+          el.style.opacity = "0";
+          el.style.transform = "translateY(0px)";
+        }
+      }
 
       if (current.key === "pause") {
         const left = Math.max(1, Math.ceil((1 - localT / segDur) * 3));
@@ -309,14 +337,21 @@
 
       if (current.key === "resolution") {
         const steps = DATA.etapes_resolution || [];
-        const stepIdx = Math.min(steps.length - 1, Math.floor((localT / segDur) * steps.length));
+        const stepDur = segDur / Math.max(1, steps.length);
+        const stepIdx = Math.min(steps.length - 1, Math.floor(localT / stepDur));
+        const stepLocalT = localT - stepIdx * stepDur;
         const step = steps[stepIdx];
+
         if (step) {
           document.getElementById("step-counter").textContent = `${stepIdx + 1} / ${steps.length}`;
           const card = document.getElementById("active-step-card");
           card.className = "active-step-card " + (step.type || "idee");
           document.getElementById("active-step-label").textContent = step.label;
           document.getElementById("active-step-text").textContent = step.texte;
+
+          const sIn = easeOutCubic(Math.min(1, stepLocalT / 0.28));
+          card.style.opacity = String(sIn);
+          card.style.transform = `translateY(${(1 - sIn) * 18}px)`;
         }
 
         const lines = DATA.code_lines || [];
