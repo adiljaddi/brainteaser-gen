@@ -1,71 +1,126 @@
-"""Moteur de vérification mathématique 100 % déterministe.
-
-N'exécute JAMAIS de code Python généré par un LLM.
-Utilise uniquement SymPy (parse contrôlé), Fractions et mathématiques standard.
-"""
+"""Gestion de l'historique des énigmes, migration et détection de doublons."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from fractions import Fraction
-import sympy as sp
-from sympy.parsing.sympy_parser import parse_expr, standard_transformations, implicit_multiplication_application
-from brainteaser.models import VerificationSpec
+from collections import Counter
+from difflib import SequenceMatcher
+import json
+import os
+from pathlib import Path
+import re
+import tempfile
+import unicodedata
+from typing import Any
 
-_SAFE_LOCALS = {
-    "Rational": sp.Rational,
-    "factorial": sp.factorial,
-    "binomial": sp.binomial,
-    "sqrt": sp.sqrt,
-    "pi": sp.pi,
-    "E": sp.E,
-    "log": sp.log,
-    "Sum": sp.Sum,
-    "oo": sp.oo,
-    "Abs": sp.Abs,
-}
-_TRANSFORMS = standard_transformations + (implicit_multiplication_application,)
+from brainteaser.config import HISTORY_FILE, SIMILARITY_THRESHOLD
+from brainteaser.models import BrainTeaserPayload, Category
+
+SCHEMA_VERSION = "2.0"
 
 
-@dataclass(frozen=True)
-class VerificationResult:
-    valid: bool
-    computed: str
-    expected: str
-    reason: str
+def normalize_text(text: str) -> str:
+    """Normalise une chaîne (minuscules, sans accents ni ponctuation)."""
+    no_accents = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii")
+    cleaned = re.sub(r"[^a-z0-9\s]", " ", no_accents.lower())
+    return re.sub(r"\s+", " ", cleaned).strip()
 
 
-def _safe_sympy_eval(expr_str: str) -> sp.Expr:
-    forbidden = ("__", "import", "exec", "eval", "open", "os.", "sys.", "subprocess", "lambda")
-    low = expr_str.lower()
-    if any(tok in low for tok in forbidden):
-        raise ValueError(f"Expression rejetée pour sécurité : {expr_str}")
-    return sp.simplify(parse_expr(expr_str, local_dict=_SAFE_LOCALS, transformations=_TRANSFORMS, evaluate=True))
+def _migrate_entry(raw: Any) -> dict[str, Any]:
+    """Convertit une ancienne entrée (chaîne) en objet structuré sans perte."""
+    if isinstance(raw, str):
+        return {
+            "sujet": raw.strip(),
+            "categorie": "Inconnu",
+            "sous_theme": "",
+            "idee_centrale": "",
+            "enonce": "",
+            "reponse_finale": "",
+        }
+    if isinstance(raw, dict):
+        return {
+            "sujet": str(raw.get("sujet", "")).strip(),
+            "categorie": str(raw.get("categorie", "Inconnu")).strip(),
+            "sous_theme": str(raw.get("sous_theme", "")).strip(),
+            "idee_centrale": str(raw.get("idee_centrale", "")).strip(),
+            "enonce": str(raw.get("enonce", "")).strip(),
+            "reponse_finale": str(raw.get("reponse_finale", "")).strip(),
+        }
+    return {"sujet": str(raw).strip(), "categorie": "Inconnu", "sous_theme": "", "idee_centrale": "", "enonce": "", "reponse_finale": ""}
 
 
-def verify_spec(spec: VerificationSpec) -> VerificationResult:
+def load_history(path: Path = HISTORY_FILE) -> list[dict[str, Any]]:
+    """Charge l'historique avec gestion des fichiers absents, corrompus et migration."""
+    if not path.exists():
+        return []
     try:
-        if spec.kind in ("exact_fraction", "integer_formula", "sympy_expr"):
-            computed_expr = _safe_sympy_eval(spec.expression)
-            expected_expr = _safe_sympy_eval(spec.expected)
-            diff = sp.simplify(computed_expr - expected_expr)
-            if diff == 0:
-                return VerificationResult(True, str(computed_expr), str(expected_expr), "Égalité symbolique exacte.")
-            # Comparaison numérique de secours avec tolérance stricte
-            c_val = complex(computed_expr.evalf())
-            e_val = complex(expected_expr.evalf())
-            if abs(c_val - e_val) <= spec.tolerance:
-                return VerificationResult(True, str(computed_expr), str(expected_expr), "Égalité numérique dans la tolérance.")
-            return VerificationResult(False, str(computed_expr), str(expected_expr), f"Écart détecté : {diff}")
+        raw = path.read_text(encoding="utf-8").strip()
+        if not raw:
+            return []
+        data = json.loads(raw)
+    except (OSError, json.JSONDecodeError):
+        # Sauvegarde du fichier corrompu sans l'écraser silencieusement
+        backup_path = path.with_suffix(".corrupt.bak")
+        try:
+            if not backup_path.exists():
+                backup_path.write_bytes(path.read_bytes())
+        except OSError:
+            pass
+        return []
 
-        if spec.kind == "monte_carlo_prob":
-            # Pour les probabilités, on exige une expression exacte ou fractionnée vérifiable
-            computed_val = float(_safe_sympy_eval(spec.expression).evalf())
-            expected_val = float(Fraction(spec.expected)) if "/" in spec.expected else float(spec.expected)
-            if abs(computed_val - expected_val) <= max(spec.tolerance, 1e-4):
-                return VerificationResult(True, f"{computed_val:.6f}", f"{expected_val:.6f}", "Probabilité validée.")
-            return VerificationResult(False, f"{computed_val:.6f}", f"{expected_val:.6f}", "Probabilité incohérente.")
+    if isinstance(data, dict) and "entries" in data and isinstance(data["entries"], list):
+        return [_migrate_entry(item) for item in data["entries"]]
+    if isinstance(data, list):
+        return [_migrate_entry(item) for item in data]
+    return []
 
-        return VerificationResult(False, "N/A", spec.expected, f"Type de vérification non supporté : {spec.kind}")
-    except Exception as exc:
-        return VerificationResult(False, "ERROR", spec.expected, f"Erreur de vérification : {exc}")
+
+def save_history(entries: list[dict[str, Any]], path: Path = HISTORY_FILE) -> None:
+    """Écriture atomique pour éviter toute corruption en cas d'interruption."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "schema_version": SCHEMA_VERSION,
+        "entries": [_migrate_entry(e) for e in entries],
+    }
+    serialized = json.dumps(payload, indent=2, ensure_ascii=False)
+
+    fd, tmp_name = tempfile.mkstemp(dir=str(path.parent), prefix=".history_", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as tmp_file:
+            tmp_file.write(serialized)
+            tmp_file.flush()
+            os.fsync(tmp_file.fileno())
+        os.replace(tmp_name, path)
+    except Exception:
+        if os.path.exists(tmp_name):
+            os.unlink(tmp_name)
+        raise
+
+
+def _similarity(a: str, b: str) -> float:
+    if not a or not b:
+        return 0.0
+    return SequenceMatcher(None, normalize_text(a), normalize_text(b)).ratio()
+
+
+def is_duplicate(payload: BrainTeaserPayload, history: list[dict[str, Any]]) -> tuple[bool, str]:
+    """Détecte les doublons exacts et sémantiques (titre, énoncé, idée centrale)."""
+    norm_title = normalize_text(payload.sujet)
+    for entry in history:
+        prev_title = entry.get("sujet", "")
+        if norm_title and norm_title == normalize_text(prev_title):
+            return True, f"Doublon exact de titre : '{prev_title}'"
+        if _similarity(payload.sujet, prev_title) >= SIMILARITY_THRESHOLD:
+            return True, f"Titre trop proche de '{prev_title}'"
+        if _similarity(payload.enonce_court, entry.get("enonce", "")) >= SIMILARITY_THRESHOLD:
+            return True, f"Énoncé trop proche de '{prev_title}'"
+        if _similarity(payload.idee_centrale, entry.get("idee_centrale", "")) >= 0.78:
+            return True, f"Idée centrale déjà traitée dans '{prev_title}'"
+    return False, "Unique"
+
+
+def suggest_next_categories(history: list[dict[str, Any]], limit: int = 3) -> list[str]:
+    """Retourne les catégories les moins représentées pour diversifier le catalogue."""
+    counts = Counter(e.get("categorie", "") for e in history if e.get("categorie") and e.get("categorie") != "Inconnu")
+    all_cats = [c.value for c in Category]
+    ordered = sorted(all_cats, key=lambda c: counts.get(c, 0))
+    return ordered[:limit]

@@ -1,10 +1,11 @@
-"""Orchestration complète : génération -> validation -> vérif math -> scoring -> audio -> rendu."""
+"""Orchestration complète et atomique du pipeline BrainTeaser Gen."""
 
 from __future__ import annotations
 
 import logging
-import uuid
 from pathlib import Path
+import uuid
+
 from brainteaser.audio import build_voiceover
 from brainteaser.config import ANALYTICS_FILE, OUTPUT_DIR, PROMPT_VERSION, README_FILE, TEMPLATE_VERSION
 from brainteaser.generator import generate_brainteaser
@@ -34,6 +35,7 @@ def update_readme(history: list[dict], readme_path: Path = README_FILE) -> None:
 def run_pipeline() -> Path:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
     OUTPUT_DIR.mkdir(exist_ok=True)
+
     history = load_history()
     preferred_cats = suggest_next_categories(history)
     past_titles = [e.get("sujet", "") for e in history[-30:]]
@@ -64,7 +66,7 @@ def run_pipeline() -> Path:
 
         decision = evaluate_editorial(payload)
         if not decision.accepted:
-            feedback = f"Score éditorial insuffisant ({decision.score}/100 : {decision.message}). Améliore le hook et la surprise."
+            feedback = f"Score éditorial insuffisant ({decision.score}/100 : {decision.message}). {', '.join(decision.reasons)}"
             logger.warning(feedback)
             continue
 
@@ -74,12 +76,14 @@ def run_pipeline() -> Path:
         qa = verify_video_quality(video_path)
         logger.info("QA vidéo validée : %s", qa)
 
+        # Mise à jour de l'historique et des analytics UNIQUEMENT après succès complet
         history.append({
             "sujet": payload.sujet,
             "categorie": payload.categorie.value,
             "sous_theme": payload.sous_theme,
             "idee_centrale": payload.idee_centrale,
             "enonce": payload.enonce_court,
+            "reponse_finale": payload.reponse_finale,
         })
         save_history(history)
         update_readme(history)
