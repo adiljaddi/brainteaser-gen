@@ -11,10 +11,12 @@ import wave
 from pathlib import Path
 import edge_tts
 from google import genai
+from google.genai import types
 from playwright.sync_api import sync_playwright
 
 client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
-MODEL = "gemini-3.5-flash-lite"
+MODEL = "gemini-3.6-flash"
+TTS_MODEL = "gemini-3.8-flash-tts"
 
 HISTORY_FILE = Path("history.json")
 README_FILE = Path("README.md")
@@ -25,44 +27,47 @@ OUTPUT_DIR.mkdir(exist_ok=True)
 SEGMENT_KEYS = ["hook", "enonce", "pause", "resolution", "outro"]
 FPS = 24
 
-SYSTEM_PROMPT = """Tu es un créateur de contenu scientifique expert en vidéos courtes TikTok/Reels/Shorts et en entretiens Quant/Tech.
-Ton rôle est de créer un brain teaser inédit (probabilités, combinatoire, logique, algorithmique) en **français irréprochable avec TOUS les accents français**.
+SYSTEM_PROMPT = """Tu es un créateur de contenu scientifique expert en vidéos courtes TikTok/Reels/Shorts (> 1 minute pour la monétisation) et en entretiens Quant/Tech.
+Ton rôle est de créer un brain teaser **vraiment intéressant et non trivial** (probabilités, combinatoire, logique, algorithmique) en **français irréprochable avec TOUS les accents français**.
 
-Structure attendue :
-1. `hook` (3-5s) : Accroche courte et choc (avec tension).
-2. `enonce` (10-16s) : Pose le problème simplement.
-3. `pause` (4-5s) : Invite à mettre pause (ex: "Mets pause et cherche par toi-même pendant quelques secondes.").
-4. `resolution` (22-30s) : Démarche d'un bon candidat en entretien (piège intuitif -> idée clé -> calcul/preuve).
-5. `outro` (4-6s) : Résultat final + punchline courte mémorable + question pour les commentaires.
+RÈGLES DE DURÉE (CRITIQUE — OBJECTIF 62 à 75 SECONDES) :
+- `hook` (4-6s) : Accroche choc, **sans répéter de mot** dans `hook_title`.
+- `enonce` (14-18s) : Pose le problème clairement avec un exemple concret si utile.
+- `pause` (5-6s) : Invite à mettre pause ("Mets pause et cherche par toi-même pendant quelques secondes.").
+- `resolution` (32-40s) : Démarche complète d'un excellent candidat en entretien :
+  1. Le piège intuitif (**DOIT donner une valeur ou conclusion DIFFÉRENTE** de `reponse_finale`).
+  2. L'idée clé / simplification (invariant, symétrie, petit cas n=2).
+  3. Le calcul / raisonnement pas à pas.
+  4. Une vérification rapide sur un cas simple.
+- `outro` (6-8s) : Résultat final + punchline mémorable + question courte pour les commentaires.
 
 Réponds EXCLUSIVEMENT en JSON valide avec ces clés exactes :
 {
-  "sujet": "Nom court du brain teaser (avec accents)",
-  "mots_cles": "3 mots-clés séparés par des virgules",
-  "hook_title": "Accroche ultra courte à l'écran (max 7 mots)",
-  "enonce_court": "Énoncé synthétique (2-3 phrases max, avec accents)",
-  "trace_items": ["Élément 1", "Élément 2", "Élément 3", "Élément 4", "Résultat"],
+  "sujet": "Nom court et clair du brain teaser (avec accents, jamais pompeux)",
+  "hook_title": "Accroche ultra courte sans répétition de mot (max 7 mots)",
+  "enonce_court": "Énoncé synthétique lisible à l'écran (2-3 phrases max, avec accents)",
   "code_lines": [
-    "1. Approche naïve -> trop lent / piège",
-    "2. Invariant / astuce -> simplification",
-    "3. Vérification -> cas simple",
-    "4. Conclusion -> résultat exact"
+    "1. Piège intuitif -> ...",
+    "2. Idée clé -> ...",
+    "3. Calcul -> ...",
+    "4. Vérification -> ..."
   ],
   "etapes_resolution": [
     {"type": "piege", "label": "Le piège intuitif", "texte": "1 phrase courte avec accents"},
     {"type": "idee", "label": "Idée clé d'entretien", "texte": "1 phrase courte avec accents"},
-    {"type": "calcul", "label": "Calcul / Preuve", "texte": "1 phrase courte avec accents (utilise × et non x)"}
+    {"type": "calcul", "label": "Calcul / Preuve", "texte": "1 phrase courte avec accents (utilise × et non x)"},
+    {"type": "calcul", "label": "Vérification rapide", "texte": "1 phrase courte avec accents"}
   ],
   "reponse_finale": "Ex: 1 / 2 ou 10 portes",
   "punchline": "Phrase courte et mémorable (max 6 mots)",
   "question_outro": "Ex: Tu l'avais trouvé avant la pause ?",
   "verification_code": "Script Python autonome (SymPy et/ou Monte-Carlo >= 50 000 tirages) avec assert qui prouve la solution",
   "narration_segments": {
-    "hook": "Texte oral sans LaTeX ni emojis",
-    "enonce": "Texte oral sans LaTeX ni emojis",
-    "pause": "Texte oral sans LaTeX ni emojis",
-    "resolution": "Texte oral sans LaTeX ni emojis",
-    "outro": "Texte oral sans LaTeX ni emojis"
+    "hook": "Texte oral naturel, dynamique, sans LaTeX ni emojis (~12-18 mots)",
+    "enonce": "Texte oral clair (~35-45 mots)",
+    "pause": "Texte oral (~12-16 mots)",
+    "resolution": "Texte oral détaillé et pédagogique comme un vrai candidat (~95-115 mots)",
+    "outro": "Texte oral percutant (~16-22 mots)"
   }
 }
 """
@@ -133,7 +138,6 @@ def get_duration(file_path: str) -> float:
 
 
 def generate_sfx_track(durations: dict[str, float], out_wav: Path):
-    """Génère une piste SFX légère : 3 bips pendant la pause + 1 ding au résultat final."""
     sr = 44100
     total_dur = sum(durations.values())
     n_samples = int(total_dur * sr)
@@ -168,17 +172,46 @@ def generate_sfx_track(durations: dict[str, float], out_wav: Path):
         wf.writeframes(bytes(frames))
 
 
-async def build_voice_segment(text: str, out_path: Path, retries: int = 3):
+def build_voice_gemini_tts(text: str, out_mp3: Path) -> bool:
+    """Tente de générer une voix naturelle avec Gemini 3.8 Flash TTS."""
+    try:
+        response = client.models.generate_content(
+            model=TTS_MODEL,
+            contents=f"Lis ce texte en français avec un ton naturel, dynamique et captivant comme un créateur TikTok : {text}",
+            config=types.GenerateContentConfig(
+                response_modalities=["AUDIO"],
+                speech_config=types.SpeechConfig(
+                    voice_config=types.VoiceConfig(
+                        prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name="Charon")
+                    )
+                ),
+            ),
+        )
+        audio_bytes = response.candidates[0].content.parts[0].inline_data.data
+        raw_wav = out_mp3.with_suffix(".wav")
+        with wave.open(str(raw_wav), "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(24000)
+            wf.writeframes(audio_bytes)
+        ok, _ = run_cmd(["ffmpeg", "-y", "-i", str(raw_wav), "-c:a", "libmp3lame", "-q:a", "2", str(out_mp3)], timeout=30)
+        return ok and out_mp3.exists() and out_mp3.stat().st_size > 100
+    except Exception as e:
+        print(f"[INFO] Fallback edge-tts (Gemini TTS indisponible : {e})")
+        return False
+
+
+async def build_voice_edge_fallback(text: str, out_path: Path, retries: int = 3):
     for attempt in range(1, retries + 1):
         try:
-            communicate = edge_tts.Communicate(text, "fr-FR-HenriNeural", rate="+8%")
+            communicate = edge_tts.Communicate(text, "fr-FR-HenriNeural", rate="+6%")
             await communicate.save(str(out_path))
             if out_path.exists() and out_path.stat().st_size > 100:
                 return
         except Exception as e:
             print(f"[WARN edge-tts] {attempt}/{retries}: {e}")
             await asyncio.sleep(1.5)
-    raise RuntimeError(f"Échec edge-tts pour {out_path}")
+    raise RuntimeError(f"Échec TTS pour {out_path}")
 
 
 def build_all_voices(segments: dict[str, str]) -> tuple[Path, dict[str, float]]:
@@ -190,7 +223,8 @@ def build_all_voices(segments: dict[str, str]) -> tuple[Path, dict[str, float]]:
             durations[key] = 0.0
             continue
         seg_path = OUTPUT_DIR / f"seg_{key}.mp3"
-        asyncio.run(build_voice_segment(text, seg_path))
+        if not build_voice_gemini_tts(text, seg_path):
+            asyncio.run(build_voice_edge_fallback(text, seg_path))
         durations[key] = round(get_duration(str(seg_path)), 2)
         seg_files.append(seg_path)
 
@@ -271,14 +305,12 @@ def main():
         print("[OK] Vérification mathématique réussie.")
 
         audio_file, durations = build_all_voices(data["narration_segments"])
-        print(f"[OK] Voix off générée. Durées : {durations}")
+        print(f"[OK] Voix off générée. Durées : {durations} (Total: {sum(durations.values()):.1f}s)")
 
         final_video = OUTPUT_DIR / "final_short.mp4"
         render_html_video(data, durations, audio_file, final_video)
 
         label = data["sujet"]
-        if data.get("mots_cles"):
-            label = f"{label} — {data['mots_cles']}"
         history.append(label)
         save_history(history)
         update_readme(history)

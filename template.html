@@ -29,10 +29,10 @@
 
     #safe-area {
       position: absolute;
-      top: 110px;
-      bottom: 210px;
-      left: 64px;
-      right: 64px;
+      top: 120px;
+      bottom: 220px;
+      left: 68px;
+      right: 68px;
       display: flex;
       flex-direction: column;
       justify-content: center;
@@ -43,13 +43,13 @@
       display: inline-flex;
       align-items: center;
       gap: 12px;
-      padding: 14px 30px;
+      padding: 16px 32px;
       border-radius: 999px;
       font-size: 28px;
       font-weight: 800;
       letter-spacing: 1.5px;
       text-transform: uppercase;
-      margin-bottom: 36px;
+      margin-bottom: 42px;
     }
     .badge-hook { background: rgba(250, 204, 21, 0.14); color: #facc15; border: 2px solid #facc15; }
     .badge-enonce { background: rgba(56, 189, 248, 0.14); color: #38bdf8; border: 2px solid #38bdf8; }
@@ -62,142 +62,109 @@
       background: rgba(13, 18, 28, 0.92);
       border: 2px solid rgba(148, 163, 184, 0.22);
       border-radius: 36px;
-      padding: 52px 48px;
+      padding: 58px 52px;
       box-shadow: 0 28px 70px rgba(0, 0, 0, 0.65);
       text-align: center;
     }
 
     .title {
-      font-size: 62px;
+      font-size: 64px;
       font-weight: 900;
-      line-height: 1.16;
+      line-height: 1.18;
       color: #ffffff;
-      margin-bottom: 26px;
+      margin-bottom: 28px;
     }
 
     .body-text {
-      font-size: 44px;
+      font-size: 46px;
       font-weight: 500;
-      line-height: 1.38;
+      line-height: 1.4;
       color: #e2e8f0;
     }
 
     .highlight { color: #facc15; font-weight: 800; }
 
-    /* Compte à rebours circulaire */
-    #countdown-ring {
-      width: 240px;
-      height: 240px;
-      border-radius: 50%;
-      border: 14px solid rgba(250, 204, 21, 0.18);
-      border-top-color: #facc15;
+    /* Compte à rebours : anneau qui tourne, chiffre qui reste DROIT */
+    .countdown-wrapper {
+      position: relative;
+      width: 260px;
+      height: 260px;
+      margin: 42px auto;
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: 98px;
+    }
+    #countdown-ring {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      border: 14px solid rgba(250, 204, 21, 0.18);
+      border-top-color: #facc15;
+    }
+    #countdown-number {
+      font-size: 104px;
       font-weight: 900;
       color: #facc15;
-      margin: 36px auto;
+      z-index: 2;
     }
 
-    /* Zone de TRACE dynamique (jetons / états) */
-    .trace-box {
+    /* Résolution épurée : Étape active + Pseudo-code surligné */
+    .step-header {
       width: 100%;
-      background: rgba(13, 18, 28, 0.95);
-      border: 2px solid rgba(56, 189, 248, 0.25);
-      border-radius: 28px;
-      padding: 32px 28px;
-      margin-bottom: 28px;
-    }
-    .trace-header {
       display: flex;
-      justify-content: space-between;
-      font-size: 24px;
+      justify-content: flex-end;
+      font-size: 26px;
       font-weight: 800;
-      letter-spacing: 1px;
       color: #94a3b8;
-      text-transform: uppercase;
-      margin-bottom: 22px;
-    }
-    .trace-grid {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: center;
-      gap: 16px;
-    }
-    .token {
-      padding: 16px 26px;
-      border-radius: 18px;
-      font-size: 32px;
-      font-weight: 800;
-      background: #111827;
-      border: 2px solid #334155;
-      color: #64748b;
-      min-width: 110px;
-      text-align: center;
-    }
-    .token.active-piege {
-      background: rgba(248, 113, 113, 0.18);
-      border-color: #f87171;
-      color: #fca5a5;
-    }
-    .token.active-idee {
-      background: rgba(250, 204, 21, 0.18);
-      border-color: #facc15;
-      color: #fef08a;
-    }
-    .token.active-calcul {
-      background: rgba(74, 222, 128, 0.2);
-      border-color: #4ade80;
-      color: #86efac;
+      margin-bottom: 14px;
+      letter-spacing: 1px;
     }
 
-    /* Étape active en grand */
     .active-step-card {
       width: 100%;
       background: rgba(15, 23, 42, 0.96);
       border-left: 12px solid #38bdf8;
-      border-radius: 26px;
-      padding: 36px 40px;
-      margin-bottom: 28px;
+      border-radius: 28px;
+      padding: 46px 44px;
+      margin-bottom: 36px;
       text-align: left;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
     }
     .active-step-card.piege { border-left-color: #f87171; }
     .active-step-card.idee { border-left-color: #facc15; }
     .active-step-card.calcul { border-left-color: #4ade80; }
     .step-label {
-      font-size: 26px;
+      font-size: 28px;
       font-weight: 900;
       text-transform: uppercase;
       letter-spacing: 1.2px;
-      margin-bottom: 10px;
+      margin-bottom: 14px;
     }
     .piege .step-label { color: #f87171; }
     .idee .step-label { color: #facc15; }
     .calcul .step-label { color: #4ade80; }
     .step-text {
-      font-size: 39px;
+      font-size: 44px;
       font-weight: 600;
-      line-height: 1.32;
+      line-height: 1.36;
       color: #f8fafc;
     }
 
-    /* Bloc Pseudo-code / Logique façon Archie Explains */
     .code-panel {
       width: 100%;
       background: #0a0e17;
       border: 2px solid #1e293b;
-      border-radius: 24px;
-      padding: 28px 32px;
+      border-radius: 28px;
+      padding: 36px 36px;
       font-family: "DejaVu Sans Mono", "Courier New", monospace;
       text-align: left;
     }
     .code-line {
-      font-size: 30px;
-      line-height: 1.55;
+      font-size: 32px;
+      line-height: 1.65;
       color: #475569;
-      padding: 6px 14px;
-      border-radius: 10px;
+      padding: 8px 16px;
+      border-radius: 12px;
       white-space: pre-wrap;
     }
     .code-line.current {
@@ -206,39 +173,24 @@
       border-left: 6px solid #38bdf8;
       font-weight: 700;
     }
-    .code-line.done {
-      color: #94a3b8;
-    }
+    .code-line.done { color: #94a3b8; }
 
     /* Outro */
     .answer-box {
       background: linear-gradient(135deg, rgba(250, 204, 21, 0.22), rgba(74, 222, 128, 0.16));
       border: 3px solid #facc15;
       border-radius: 32px;
-      padding: 46px 40px;
-      margin: 28px 0;
-      font-size: 64px;
+      padding: 50px 42px;
+      margin: 30px 0;
+      font-size: 66px;
       font-weight: 900;
       color: #facc15;
     }
     .punchline {
-      font-size: 40px;
+      font-size: 42px;
       font-weight: 800;
       color: #38bdf8;
-      margin-bottom: 24px;
-    }
-
-    #footer {
-      position: absolute;
-      bottom: 105px;
-      left: 64px;
-      right: 64px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 26px;
-      color: #64748b;
-      font-weight: 700;
+      margin-bottom: 26px;
     }
 
     .scene { display: none; width: 100%; flex-direction: column; align-items: center; }
@@ -249,7 +201,6 @@
   <div id="progress-bar"></div>
 
   <div id="safe-area">
-    <!-- HOOK -->
     <div id="scene-hook" class="scene">
       <div class="badge badge-hook">⚡ Entretien Quant &amp; Tech</div>
       <div class="card">
@@ -258,46 +209,36 @@
       </div>
     </div>
 
-    <!-- ÉNONCÉ -->
     <div id="scene-enonce" class="scene">
       <div class="badge badge-enonce">📌 L'énoncé</div>
       <div class="card">
-        <div class="title" style="font-size: 50px;" id="enonce-title"></div>
+        <div class="title" style="font-size: 52px;" id="enonce-title"></div>
         <div class="body-text" id="enonce-text"></div>
       </div>
     </div>
 
-    <!-- PAUSE -->
     <div id="scene-pause" class="scene">
       <div class="badge badge-pause">⏸️ À toi de jouer</div>
       <div class="card">
         <div class="title">Mets pause !</div>
-        <div id="countdown-ring">3</div>
+        <div class="countdown-wrapper">
+          <div id="countdown-ring"></div>
+          <div id="countdown-number">3</div>
+        </div>
         <div class="body-text">Trouve la démarche avant la correction.</div>
       </div>
     </div>
 
-    <!-- RÉSOLUTION (TRACE + ÉTAPE ACTIVE + PSEUDO-CODE SURLIGNÉ) -->
     <div id="scene-resolution" class="scene">
       <div class="badge badge-res">🧠 Démarche de résolution</div>
-
-      <div class="trace-box">
-        <div class="trace-header">
-          <span>Trace en direct</span>
-          <span id="step-counter">1 / 3</span>
-        </div>
-        <div class="trace-grid" id="trace-container"></div>
-      </div>
-
+      <div class="step-header" id="step-counter">1 / 4</div>
       <div class="active-step-card" id="active-step-card">
         <div class="step-label" id="active-step-label"></div>
         <div class="step-text" id="active-step-text"></div>
       </div>
-
       <div class="code-panel" id="code-container"></div>
     </div>
 
-    <!-- OUTRO -->
     <div id="scene-outro" class="scene">
       <div class="badge badge-outro">🎯 Résultat final</div>
       <div class="card">
@@ -306,11 +247,6 @@
         <div class="body-text" id="outro-question"></div>
       </div>
     </div>
-  </div>
-
-  <div id="footer">
-    <span id="topic-label"></span>
-    <span>#Quant #Entretien #Maths</span>
   </div>
 
   <script>
@@ -336,17 +272,6 @@
       document.getElementById("final-answer").textContent = data.reponse_finale;
       document.getElementById("outro-punchline").textContent = data.punchline || "";
       document.getElementById("outro-question").textContent = data.question_outro;
-      document.getElementById("topic-label").textContent = data.mots_cles || "";
-
-      const traceContainer = document.getElementById("trace-container");
-      traceContainer.innerHTML = "";
-      (data.trace_items || []).forEach((item, idx) => {
-        const el = document.createElement("div");
-        el.className = "token";
-        el.id = "token-" + idx;
-        el.textContent = item;
-        traceContainer.appendChild(el);
-      });
 
       const codeContainer = document.getElementById("code-container");
       codeContainer.innerHTML = "";
@@ -377,9 +302,9 @@
 
       if (current.key === "pause") {
         const left = Math.max(1, Math.ceil((1 - localT / segDur) * 3));
-        const ring = document.getElementById("countdown-ring");
-        ring.textContent = String(left);
-        ring.style.transform = `rotate(${(localT / segDur) * 360}deg)`;
+        document.getElementById("countdown-number").textContent = String(left);
+        document.getElementById("countdown-ring").style.transform =
+          `rotate(${(localT / segDur) * 360}deg)`;
       }
 
       if (current.key === "resolution") {
@@ -393,19 +318,6 @@
           document.getElementById("active-step-label").textContent = step.label;
           document.getElementById("active-step-text").textContent = step.texte;
         }
-
-        const tokens = DATA.trace_items || [];
-        const activeTokenCount = Math.min(tokens.length, Math.floor(((localT / segDur) * (tokens.length + 1))));
-        tokens.forEach((_, idx) => {
-          const el = document.getElementById("token-" + idx);
-          if (!el) return;
-          if (idx < activeTokenCount) {
-            const cls = step ? `active-${step.type || "idee"}` : "active-idee";
-            el.className = "token " + cls;
-          } else {
-            el.className = "token";
-          }
-        });
 
         const lines = DATA.code_lines || [];
         const activeLine = Math.min(lines.length - 1, Math.floor((localT / segDur) * lines.length));
