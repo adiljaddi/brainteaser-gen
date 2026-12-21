@@ -3,15 +3,19 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import math
 import struct
 import subprocess
+import time
 import wave
 from pathlib import Path
 import edge_tts
 from google import genai
 from google.genai import types
 from brainteaser.config import TTS_MODEL, get_api_key
+
+logger = logging.getLogger(__name__)
 
 SEGMENT_KEYS = ["hook", "enonce", "pause", "resolution", "outro"]
 
@@ -34,47 +38,69 @@ def get_duration(file_path: Path) -> float:
     return 0.0
 
 
-def _try_gemini_tts(text: str, out_mp3: Path) -> bool:
-    try:
-        client = genai.Client(api_key=get_api_key())
-        response = client.models.generate_content(
-            model=TTS_MODEL,
-            contents=text,
-            config=types.GenerateContentConfig(
-                system_instruction="Lis ce texte en français avec un ton naturel, dynamique et captivant.",
-                response_modalities=["AUDIO"],
-                speech_config=types.SpeechConfig(
-                    voice_config=types.VoiceConfig(
-                        prebuilt_voice_config=types.PrebuiltVoiceConfig(
-                            voice_name="Puck"  # Voix figée pour garder un timbre identique sur tous les segments
+def _try_gemini_tts(text: str, out_mp3: Path, retries: int = 2) -> bool:
+    client = genai.Client(api_key=get_api_key())
+    prompt = f"Lis ce texte en français avec un ton naturel, dynamique et captivant : {text}"
+
+    for attempt in range(1, retries + 1):
+        try:
+            response = client.models.generate_content(
+                model=TTS_MODEL,
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    response_modalities=["AUDIO"],
+                    speech_config=types.SpeechConfig(
+                        voice_config=types.VoiceConfig(
+                            prebuilt_voice_config=types.PrebuiltVoiceConfig(
+                                voice_name="Puck"
+                            )
                         )
-                    )
+                    ),
                 ),
-            ),
-        )
-        audio_bytes = response.candidates[0].content.parts[0].inline_data.data
-        raw_wav = out_mp3.with_suffix(".wav")
-        with wave.open(str(raw_wav), "wb") as wf:
-            wf.setnchannels(1)
-            wf.setsampwidth(2)
-            wf.setframerate(24000)
-            wf.writeframes(audio_bytes)
-        ok, _ = _run(["ffmpeg", "-y", "-i", str(raw_wav), "-c:a", "libmp3lame", "-q:a", "2", str(out_mp3)], timeout=30)
-        return ok and out_mp3.exists() and out_mp3.stat().st_size > 100
-    except Exception:
-        return False
+            )
+            audio_bytes = response.candidates[0].content.parts[0].inline_data.data
+            raw_wav = out_mp3.with_suffix(".wav")
+            with wave.open(str(raw_wav), "wb") as wf:
+                wf.setnchannels(1)
+                wf.setsampwidth(2)
+                wf.setframerate(24000)
+                wf.writeframes(audio_bytes)
+            ok, log = _run(
+                ["ffmpeg", "-y", "-i", str(raw_wav), "-c:a", "libmp3lame", "-q:a", "2", str(out_mp3)],
+                timeout=30,
+            )
+            raw_wav.unlink(missing_ok=True)
+            if ok and out_mp3.exists() and out_mp3.stat().st_size > 100:
+                return True
+            logger.warning("ffmpeg conversion TTS échouée pour %s : %s", out_mp3.name, log)
+        except Exception as exc:
+            logger.warning(
+                "Gemini TTS tentative %d/%d échouée (%s) pour %s : %s",
+                attempt, retries, TTS_MODEL, out_mp3.name, exc,
+            )
+            if attempt < retries:
+                time.sleep(2.0 * attempt)
+    return False
 
 
-async def _edge_tts(text: str, out_mp3: Path, retries: int = 3) -> None:
-    for _ in range(retries):
+async def _edge_tts(text: str, out_mp3: Path, retries: int = 4) -> None:
+    last_exc: Exception | None = None
+    for attempt in range(1, retries + 1):
         try:
             comm = edge_tts.Communicate(text, "fr-FR-HenriNeural", rate="+6%")
             await comm.save(str(out_mp3))
             if out_mp3.exists() and out_mp3.stat().st_size > 100:
                 return
-        except Exception:
-            await asyncio.sleep(1.5)
-    raise RuntimeError(f"Échec TTS pour {out_mp3.name}")
+            raise RuntimeError("Fichier MP3 généré vide ou trop petit")
+        except Exception as exc:
+            last_exc = exc
+            logger.warning(
+                "Edge TTS tentative %d/%d échouée pour %s : %s",
+                attempt, retries, out_mp3.name, exc,
+            )
+            if attempt < retries:
+                await asyncio.sleep(2.0 * attempt)
+    raise RuntimeError(f"Échec TTS pour {out_mp3.name} : {last_exc}") from last_exc
 
 
 def generate_sfx_track(durations: dict[str, float], out_wav: Path) -> None:
