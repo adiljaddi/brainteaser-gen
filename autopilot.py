@@ -7,6 +7,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import time
 import wave
 from pathlib import Path
 import edge_tts
@@ -15,7 +16,7 @@ from google.genai import types
 from playwright.sync_api import sync_playwright
 
 client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
-MODEL = "gemini-3.6-flash"
+MODELS_PRIORITY = ["gemini-3.6-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite"]
 TTS_MODEL = "gemini-3.8-flash-tts"
 
 HISTORY_FILE = Path("history.json")
@@ -107,9 +108,40 @@ def parse_json_response(raw_text: str) -> dict:
     return json.loads(cleaned)
 
 
-def call_gemini(prompt: str) -> dict:
+async def _ping_model(model_name: str) -> str | None:
+    """Envoie un micro-ping non bloquant pour tester si le modèle est dispo."""
+    def _call():
+        client.models.generate_content(
+            model=model_name,
+            contents="ok",
+            config={"max_output_tokens": 1},
+        )
+    try:
+        await asyncio.to_thread(_call)
+        return model_name
+    except Exception as e:
+        print(f"[BUSY] {model_name} : {e}")
+        return None
+
+
+async def wait_for_available_model(max_wait_sec: int = 300, check_interval: int = 30) -> str:
+    """Teste les modèles en parallèle et attend qu'au moins un soit libre."""
+    start = time.time()
+    while time.time() - start < max_wait_sec:
+        results = await asyncio.gather(*(_ping_model(m) for m in MODELS_PRIORITY))
+        for m in MODELS_PRIORITY:
+            if m in results:
+                print(f"[OK] Modèle disponible : {m}")
+                return m
+        print(f"Tous les modèles sont occupés. Nouvelle tentative dans {check_interval}s...")
+        await asyncio.sleep(check_interval)
+    raise RuntimeError(f"Aucun modèle disponible après {max_wait_sec}s.")
+
+
+def call_gemini(prompt: str, model_name: str) -> dict:
+    print(f"Appel Gemini avec : {model_name}")
     response = client.models.generate_content(
-        model=MODEL,
+        model=model_name,
         contents=prompt,
         config={"system_instruction": SYSTEM_PROMPT, "response_mime_type": "application/json"},
     )
@@ -287,8 +319,10 @@ def main():
         f"Sujets DÉJÀ traités à éviter absolument : {history}."
     )
 
-    print("Appel initial à Gemini...")
-    data = call_gemini(user_prompt)
+    print("Vérification de disponibilité des modèles Gemini...")
+    active_model = asyncio.run(wait_for_available_model())
+
+    data = call_gemini(user_prompt, active_model)
 
     for attempt in range(1, 4):
         print(f"--- Tentative {attempt}/3 : {data.get('sujet', 'Inconnu')} ---")
@@ -299,7 +333,8 @@ def main():
             print(f"[ERREUR verify.py]\n{log}")
             if attempt < 3:
                 data = call_gemini(
-                    f"Corrige le JSON suivant. verify.py a échoué avec :\n{log}\n\nJSON actuel :\n{json.dumps(data, ensure_ascii=False)}"
+                    f"Corrige le JSON suivant. verify.py a échoué avec :\n{log}\n\nJSON actuel :\n{json.dumps(data, ensure_ascii=False)}",
+                    active_model,
                 )
             continue
         print("[OK] Vérification mathématique réussie.")
