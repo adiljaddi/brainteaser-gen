@@ -1,0 +1,127 @@
+"""Génération audio (Gemini TTS avec fallback edge-tts) et synthèse SFX."""
+
+from __future__ import annotations
+
+import asyncio
+import math
+import struct
+import subprocess
+import wave
+from pathlib import Path
+import edge_tts
+from google import genai
+from google.genai import types
+from brainteaser.config import TTS_MODEL, get_api_key
+
+SEGMENT_KEYS = ["hook", "enonce", "pause", "resolution", "outro"]
+
+
+def _run(cmd: list[str], timeout: int = 60) -> tuple[bool, str]:
+    res = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    return res.returncode == 0, f"{res.stderr}\n{res.stdout}"
+
+
+def get_duration(file_path: Path) -> float:
+    ok, out = _run([
+        "ffprobe", "-v", "error", "-show_entries", "format=duration",
+        "-of", "default=noprint_wrappers=1:nokey=1", str(file_path),
+    ], timeout=30)
+    if ok:
+        try:
+            return float(out.strip().splitlines()[-1])
+        except ValueError:
+            pass
+    return 0.0
+
+
+def _try_gemini_tts(text: str, out_mp3: Path) -> bool:
+    try:
+        client = genai.Client(api_key=get_api_key())
+        response = client.models.generate_content(
+            model=TTS_MODEL,
+            contents=f"Lis ce texte en français avec un ton naturel, dynamique et captivant : {text}",
+            config=types.GenerateContentConfig(response_modalities=["AUDIO"]),
+        )
+        audio_bytes = response.candidates[0].content.parts[0].inline_data.data
+        raw_wav = out_mp3.with_suffix(".wav")
+        with wave.open(str(raw_wav), "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(24000)
+            wf.writeframes(audio_bytes)
+        ok, _ = _run(["ffmpeg", "-y", "-i", str(raw_wav), "-c:a", "libmp3lame", "-q:a", "2", str(out_mp3)], timeout=30)
+        return ok and out_mp3.exists() and out_mp3.stat().st_size > 100
+    except Exception:
+        return False
+
+
+async def _edge_tts(text: str, out_mp3: Path, retries: int = 3) -> None:
+    for _ in range(retries):
+        try:
+            comm = edge_tts.Communicate(text, "fr-FR-HenriNeural", rate="+6%")
+            await comm.save(str(out_mp3))
+            if out_mp3.exists() and out_mp3.stat().st_size > 100:
+                return
+        except Exception:
+            await asyncio.sleep(1.5)
+    raise RuntimeError(f"Échec TTS pour {out_mp3.name}")
+
+
+def generate_sfx_track(durations: dict[str, float], out_wav: Path) -> None:
+    sr = 44100
+    n_samples = int(sum(durations.values()) * sr)
+    buf = [0.0] * n_samples
+
+    def add_tone(start_s: float, dur_s: float, freq: float, vol: float) -> None:
+        s_idx = int(start_s * sr)
+        count = int(dur_s * sr)
+        for i in range(count):
+            idx = s_idx + i
+            if 0 <= idx < n_samples:
+                env = math.exp(-5.0 * i / max(1, count))
+                buf[idx] += vol * env * math.sin(2.0 * math.pi * freq * (i / sr))
+
+    pause_start = durations.get("hook", 0.0) + durations.get("enonce", 0.0)
+    pause_dur = durations.get("pause", 0.0)
+    for k in range(3):
+        add_tone(pause_start + (k / 3.0) * pause_dur, 0.14, 680.0, 0.12)
+
+    outro_start = pause_start + pause_dur + durations.get("resolution", 0.0)
+    add_tone(outro_start, 0.55, 880.0, 0.18)
+    add_tone(outro_start + 0.08, 0.55, 1320.0, 0.14)
+
+    with wave.open(str(out_wav), "w") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sr)
+        frames = bytearray()
+        for sample in buf:
+            clamped = max(-1.0, min(1.0, sample))
+            frames.extend(struct.pack("<h", int(clamped * 32767)))
+        wf.writeframes(bytes(frames))
+
+
+def build_voiceover(segments: dict[str, str], output_dir: Path) -> tuple[Path, dict[str, float]]:
+    durations: dict[str, float] = {}
+    seg_files: list[Path] = []
+    for key in SEGMENT_KEYS:
+        text = segments.get(key, "").strip()
+        if not text:
+            durations[key] = 0.0
+            continue
+        seg_path = output_dir / f"seg_{key}.mp3"
+        if not _try_gemini_tts(text, seg_path):
+            asyncio.run(_edge_tts(text, seg_path))
+        durations[key] = round(get_duration(seg_path), 2)
+        seg_files.append(seg_path)
+
+    concat_file = output_dir / "concat_list.txt"
+    concat_file.write_text("\n".join(f"file '{p.name}'" for p in seg_files), encoding="utf-8")
+    merged = output_dir / "voiceover.mp3"
+    ok, log = _run([
+        "ffmpeg", "-y", "-f", "concat", "-safe", "0",
+        "-i", str(concat_file), "-c", "copy", str(merged),
+    ], timeout=60)
+    if not ok:
+        raise RuntimeError(f"Concat audio échouée : {log}")
+    return merged, durations

@@ -2,15 +2,20 @@ name: Generate Daily Brain Teaser
 
 on:
   schedule:
-    - cron: '0 8 * * *'
+    - cron: '0 6 * * *'
   workflow_dispatch:
 
+concurrency:
+  group: daily-brainteaser
+  cancel-in-progress: false
+
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  build-video:
+  test-and-generate:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -25,31 +30,60 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg
 
-      - name: Install Python dependencies
+      - name: Install pinned Python dependencies
         run: |
-          pip install -q google-genai sympy numpy edge-tts playwright
+          pip install -q -r requirements.txt
           playwright install chromium
           playwright install-deps chromium
 
-      - name: Run Autopilot
+      - name: Run unit tests
+        run: pytest -v
+
+      - name: Run Autopilot pipeline
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: python autopilot.py
+
+      - name: Upload generated artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: daily-short-bundle
+          path: |
+            output/final_short.mp4
+            history.json
+            README.md
+            analytics.jsonl
+          retention-days: 7
+
+  publish:
+    needs: test-and-generate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download validated artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: daily-short-bundle
 
       - name: Publish video to GitHub Releases
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="short-$(date +'%Y-%m-%d-%H%M')"
-          gh release create "$TAG" output/final_short.mp4 \
+          gh release create "$TAG" final_short.mp4 \
             --title "Brain Teaser du $(date +'%d/%m/%Y')" \
-            --notes "Vidéo générée automatiquement par le pipeline."
+            --notes "Vidéo validée automatiquement (math + QA FFprobe)."
 
-      - name: Commit updated history.json and README.md
+      - name: Commit updated history, analytics and README
         run: |
           git config user.name "github-actions"
           git config user.email "actions@github.com"
-          git add history.json README.md
-          git diff --staged --quiet || git commit -m "chore: update brain teaser history"
+          git add history.json README.md analytics.jsonl
+          git diff --staged --quiet || git commit -m "chore: update history and analytics"
           git pull --rebase
           git push
