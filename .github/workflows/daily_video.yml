@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   test-and-generate:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - name: Checkout repository
@@ -57,7 +57,7 @@ jobs:
 
   publish:
     needs: test-and-generate
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: write
