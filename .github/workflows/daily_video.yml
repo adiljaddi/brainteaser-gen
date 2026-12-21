@@ -27,7 +27,7 @@ jobs:
 
       - name: Install Python dependencies
         run: |
-          pip install -q google-genai sympy edge-tts playwright
+          pip install -q google-genai sympy numpy edge-tts playwright
           playwright install chromium
           playwright install-deps chromium
 

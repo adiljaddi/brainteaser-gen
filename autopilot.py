@@ -139,13 +139,21 @@ async def wait_for_available_model(max_wait_sec: int = 300, check_interval: int 
 
 
 def call_gemini(prompt: str, model_name: str) -> dict:
-    print(f"Appel Gemini avec : {model_name}")
-    response = client.models.generate_content(
-        model=model_name,
-        contents=prompt,
-        config={"system_instruction": SYSTEM_PROMPT, "response_mime_type": "application/json"},
-    )
-    return parse_json_response(response.text)
+    candidates = [model_name] + [m for m in MODELS_PRIORITY if m != model_name]
+    last_err = None
+    for m in candidates:
+        try:
+            print(f"Appel Gemini avec : {m}")
+            response = client.models.generate_content(
+                model=m,
+                contents=prompt,
+                config={"system_instruction": SYSTEM_PROMPT, "response_mime_type": "application/json"},
+            )
+            return parse_json_response(response.text)
+        except Exception as e:
+            print(f"[WARN] {m} indisponible : {e}")
+            last_err = e
+    raise RuntimeError(f"Tous les modèles ont échoué. Dernière erreur : {last_err}")
 
 
 def run_cmd(cmd: list[str], timeout: int = 120) -> tuple[bool, str]:
