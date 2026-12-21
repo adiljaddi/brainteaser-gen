@@ -75,7 +75,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="short-$(date +'%Y-%m-%d-%H%M')"
-          gh release create "$TAG" final_short.mp4 \
+          gh release create "$TAG" output/final_short.mp4 \
             --title "Brain Teaser du $(date +'%d/%m/%Y')" \
             --notes "Vidéo validée automatiquement (math + QA FFprobe)."
 
