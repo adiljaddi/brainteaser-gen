@@ -220,11 +220,6 @@ def build_voice_gemini_tts(text: str, out_mp3: Path) -> bool:
             contents=f"Lis ce texte en français avec un ton naturel, dynamique et captivant comme un créateur TikTok : {text}",
             config=types.GenerateContentConfig(
                 response_modalities=["AUDIO"],
-                speech_config=types.SpeechConfig(
-                    voice_config=types.VoiceConfig(
-                        prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name="Charon")
-                    )
-                ),
             ),
         )
         audio_bytes = response.candidates[0].content.parts[0].inline_data.data
