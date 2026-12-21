@@ -30,6 +30,7 @@ GitHub Actions (cron quotidien)
 ## 🎬 Vidéos déjà générées
 
 <!-- VIDEOS_START -->
+- Le Paradoxe du Pile ou Face Répété
 - Le Dernier Passager de l'Avion
 - Le Paradoxe des Échecs Synchrones — probabilités, entretiens, quant
 - Le Probleme des 100 Portes de l'Entretien Tech — logique, algorithmique, entretiens, mathematiques
