@@ -1,6 +1,21 @@
 {
   "schema_version": "2.0",
   "entries": [
-    {}
+    {
+      "sujet": "",
+      "categorie": "Inconnu",
+      "sous_theme": "",
+      "idee_centrale": "",
+      "enonce": "",
+      "reponse_finale": ""
+    },
+    {
+      "sujet": "Le tricheur à l'addition et la pièce truquée",
+      "categorie": "Probabilités",
+      "sous_theme": "Invariance et probabilités conditionnelles",
+      "idee_centrale": "Tant que les deux adversaires jouent avec des pièces équilibrées, la probabilité que deux joueurs donnés soient identiques est indépendante du résultat du tricheur, annulant totalement son avantage.",
+      "enonce": "Trois amis tirent à pile ou face pour payer l'addition : si deux obtiennent le même résultat et qu'un seul a le résultat opposé (l'intrus), cet intrus paie tout. En cas d'égalité à trois, on relance. Un tricheur utilise une pièce truquée qui donne Pile 80 % du temps, alors que les deux autres ont des pièces équilibrées. Quelle est la probabilité que le tricheur paie l'addition ?",
+      "reponse_finale": "Exactement 1/3 (soit environ 33,33 %)"
+    }
   ]
 }
