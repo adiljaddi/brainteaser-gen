@@ -16,6 +16,14 @@
       "idee_centrale": "Tant que les deux adversaires jouent avec des pièces équilibrées, la probabilité que deux joueurs donnés soient identiques est indépendante du résultat du tricheur, annulant totalement son avantage.",
       "enonce": "Trois amis tirent à pile ou face pour payer l'addition : si deux obtiennent le même résultat et qu'un seul a le résultat opposé (l'intrus), cet intrus paie tout. En cas d'égalité à trois, on relance. Un tricheur utilise une pièce truquée qui donne Pile 80 % du temps, alors que les deux autres ont des pièces équilibrées. Quelle est la probabilité que le tricheur paie l'addition ?",
       "reponse_finale": "Exactement 1/3 (soit environ 33,33 %)"
+    },
+    {
+      "sujet": "Le nombre moyen d'arrêts de l'ascenseur",
+      "categorie": "Probabilités",
+      "sous_theme": "Espérance mathématique et linéarité",
+      "idee_centrale": "Inverser le point de vue en utilisant la linéarité de l'espérance sur la présence d'un arrêt par étage au lieu d'analyser la répartition des passagers.",
+      "enonce": "4 passagers montent au rez-de-chaussée d'une tour de 10 étages. Chacun choisit indépendamment un étage parmi les 9 étages supérieurs. Quel est le nombre moyen d'arrêts ?",
+      "reponse_finale": "2465/729 (environ 3,38 arrêts)"
     }
   ]
 }

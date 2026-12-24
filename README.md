@@ -30,6 +30,7 @@ GitHub Actions (cron quotidien)
 ## 🎬 Vidéos déjà générées
 
 <!-- VIDEOS_START -->
+- Le nombre moyen d'arrêts de l'ascenseur (Probabilités)
 - Le tricheur à l'addition et la pièce truquée (Probabilités)
 -  (Inconnu)
 <!-- VIDEOS_END -->
