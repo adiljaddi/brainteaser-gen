@@ -32,6 +32,14 @@
       "idee_centrale": "Les résultats 1, 3 et 5 sont des événements neutres qui relancent le jeu sans modifier l'ordre relatif d'apparition entre {2, 4} et {6}.",
       "enonce": "On lance un dé équilibré à 6 faces jusqu'à obtenir un 6. Quelle est la probabilité exacte de voir apparaître un 2 ou un 4 AVANT ce tout premier 6 ?",
       "reponse_finale": "2/3 (soit environ 66,67 %)"
+    },
+    {
+      "sujet": "Probabilité géométrique : la distance relative de deux points sur un segment",
+      "categorie": "Mathématiques",
+      "sous_theme": "Probabilités géométriques & Intégration",
+      "idee_centrale": "Découper l'espace carré des configurations [0,1]² selon le milieu 1/2 pour calculer les probabilités conditionnelles simples puis les combiner.",
+      "enonce": "Deux points X et Y sont placés indépendamment et uniformément au hasard sur un segment de longueur 1. Quelle est la probabilité que la distance entre X et Y soit strictement supérieure à la distance du point le plus proche du bord à ce bord ?",
+      "reponse_finale": "7/12 (soit environ 58,33%)"
     }
   ]
 }
