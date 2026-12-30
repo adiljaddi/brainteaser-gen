@@ -30,6 +30,7 @@ GitHub Actions (cron quotidien)
 ## 🎬 Vidéos déjà générées
 
 <!-- VIDEOS_START -->
+- Nombre de sous-ensembles sans éléments consécutifs (Combinatoire)
 - Probabilité géométrique : la distance relative de deux points sur un segment (Mathématiques)
 - La course de dés et l'illusion des chiffres impairs (Probabilités)
 - Le nombre moyen d'arrêts de l'ascenseur (Probabilités)

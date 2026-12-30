@@ -40,6 +40,14 @@
       "idee_centrale": "Découper l'espace carré des configurations [0,1]² selon le milieu 1/2 pour calculer les probabilités conditionnelles simples puis les combiner.",
       "enonce": "Deux points X et Y sont placés indépendamment et uniformément au hasard sur un segment de longueur 1. Quelle est la probabilité que la distance entre X et Y soit strictement supérieure à la distance du point le plus proche du bord à ce bord ?",
       "reponse_finale": "7/12 (soit environ 58,33%)"
+    },
+    {
+      "sujet": "Nombre de sous-ensembles sans éléments consécutifs",
+      "categorie": "Combinatoire",
+      "sous_theme": "Récurrence et Nombres de Fibonacci",
+      "idee_centrale": "La contrainte de non-consécutivité transforme le dénombrement en une relation de récurrence de Fibonacci.",
+      "enonce": "Combien de sous-ensembles de {1, 2, 3, 4, 5, 6, 7, 8} ne contiennent aucun couple de nombres consécutifs (ensemble vide inclus) ?",
+      "reponse_finale": "55 sous-ensembles"
     }
   ]
 }
