@@ -48,6 +48,14 @@
       "idee_centrale": "La contrainte de non-consécutivité transforme le dénombrement en une relation de récurrence de Fibonacci.",
       "enonce": "Combien de sous-ensembles de {1, 2, 3, 4, 5, 6, 7, 8} ne contiennent aucun couple de nombres consécutifs (ensemble vide inclus) ?",
       "reponse_finale": "55 sous-ensembles"
+    },
+    {
+      "sujet": "Le minimum et maximum en un minimum de comparaisons",
+      "categorie": "Algorithmique",
+      "sous_theme": "Complexité et optimisation de tournoi",
+      "idee_centrale": "Au lieu de comparer chaque élément au maximum puis au minimum, on apparie les éléments deux à deux pour éliminer la moitié des candidats au max et la moitié des candidats au min d'un seul coup.",
+      "enonce": "Vous avez une liste désordonnée de 100 nombres distincts. Vous ne pouvez comparer les nombres que deux par deux. Quel est le nombre minimal absolu de comparaisons nécessaires dans le pire des cas pour identifier à la fois le maximum et le minimum ?",
+      "reponse_finale": "148 comparaisons"
     }
   ]
 }
