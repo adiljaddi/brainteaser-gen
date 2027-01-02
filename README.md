@@ -30,6 +30,7 @@ GitHub Actions (cron quotidien)
 ## 🎬 Vidéos déjà générées
 
 <!-- VIDEOS_START -->
+- Le casse-tête des 100 pièces dans le noir (Logique)
 - Le minimum et maximum en un minimum de comparaisons (Algorithmique)
 - Nombre de sous-ensembles sans éléments consécutifs (Combinatoire)
 - Probabilité géométrique : la distance relative de deux points sur un segment (Mathématiques)

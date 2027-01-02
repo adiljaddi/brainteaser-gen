@@ -56,6 +56,14 @@
       "idee_centrale": "Au lieu de comparer chaque élément au maximum puis au minimum, on apparie les éléments deux à deux pour éliminer la moitié des candidats au max et la moitié des candidats au min d'un seul coup.",
       "enonce": "Vous avez une liste désordonnée de 100 nombres distincts. Vous ne pouvez comparer les nombres que deux par deux. Quel est le nombre minimal absolu de comparaisons nécessaires dans le pire des cas pour identifier à la fois le maximum et le minimum ?",
       "reponse_finale": "148 comparaisons"
+    },
+    {
+      "sujet": "Le casse-tête des 100 pièces dans le noir",
+      "categorie": "Logique",
+      "sous_theme": "Inversion complémentaire et invariants",
+      "idee_centrale": "Séparer 10 pièces pour former un premier tas, puis retourner chacune des pièces de ce tas : le nombre de PILE devient automatiquement égal dans les deux tas grâce au principe du complémentaire.",
+      "enonce": "Tu as 100 pièces sur une table : 10 sont sur PILE et 90 sur FACE. Tu es dans le noir absolu et sans aucun moyen de sentir le relief. Tu dois créer deux tas avec le MÊME nombre exact de pièces sur PILE. Tu as le droit de retourner autant de pièces que tu veux. Comment fais-tu ?",
+      "reponse_finale": "Former un premier tas de 10 pièces choisies au hasard, puis retourner l'intégralité des pièces de ce tas de 10."
     }
   ]
 }
